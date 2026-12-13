@@ -70,6 +70,10 @@ public class FloatingLyricsManager {
     // State
     private boolean isExpanded = false;
     private boolean isSettingsExpanded = false;
+    private int preExpandY = 0;
+    private boolean hasPreExpandPosition = false;
+    private boolean draggedWhileExpanded = false;
+    private int expandedHeaderOffset = 0;
     private boolean isAppVisible = false;
     private List<LyricLine> currentLyrics;
     private int currentLyricIndex = -1;
@@ -238,11 +242,26 @@ public class FloatingLyricsManager {
 
     private void handleDisplayChange() {
         if (floatingView == null || floatingView.getWindowToken() == null) return;
-        rememberCurrentPosition(screenWidth, screenHeight);
         int prevW = screenWidth, prevH = screenHeight;
+        int prevY = params.y;
         updateScreenSize();
         if (screenWidth == prevW && screenHeight == prevH) return;
+
+        if (isExpanded) {
+            params.y = (hasPreExpandPosition && !draggedWhileExpanded)
+                    ? preExpandY
+                    : (prevY + expandedHeaderOffset);
+        }
+        rememberCurrentPosition(prevW, prevH);
+
         applyRememberedOrDefaultPosition();
+        if (isExpanded) {
+            preExpandY = params.y;
+            hasPreExpandPosition = true;
+            draggedWhileExpanded = false;
+            expandedHeaderOffset = measureHeaderHeight();
+            params.y = Math.max(0, params.y - expandedHeaderOffset);
+        }
         try {
             windowManager.updateViewLayout(floatingView, params);
         } catch (Exception e) {
@@ -448,7 +467,11 @@ public class FloatingLyricsManager {
 
                             params.x = newX;
                             params.y = newY;
-                            rememberCurrentPosition(screenWidth, screenHeight);
+                            if (isExpanded) {
+                                draggedWhileExpanded = true;
+                            } else {
+                                rememberCurrentPosition(screenWidth, screenHeight);
+                            }
                             if (floatingView.getWindowToken() != null) {
                                 try {
                                     windowManager.updateViewLayout(floatingView, params);
@@ -572,6 +595,10 @@ public class FloatingLyricsManager {
         currentLyrics = null;
         isExpanded = false;
         isSettingsExpanded = false;
+        preExpandY = 0;
+        hasPreExpandPosition = false;
+        draggedWhileExpanded = false;
+        expandedHeaderOffset = 0;
     }
 
     private void clearViewReferences() {
@@ -596,13 +623,37 @@ public class FloatingLyricsManager {
         btnTranslation = null;
     }
 
+    private int measureHeaderHeight() {
+        if (layoutHeader == null || rootLayout == null) return 0;
+        int contentWidth = Math.max(0, portraitWidth - rootLayout.getPaddingLeft() - rootLayout.getPaddingRight());
+        int widthSpec = View.MeasureSpec.makeMeasureSpec(contentWidth, View.MeasureSpec.EXACTLY);
+        int heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        layoutHeader.measure(widthSpec, heightSpec);
+        return layoutHeader.getMeasuredHeight();
+    }
+
     private void expand() {
+        if (isExpanded) return;
         isExpanded = true;
+        preExpandY = params.y;
+        hasPreExpandPosition = true;
+        draggedWhileExpanded = false;
+
         layoutHeader.setVisibility(View.VISIBLE);
         layoutControls.setVisibility(View.VISIBLE);
 
         // Background semi-transparent with rounded corners
         rootLayout.setBackgroundResource(R.drawable.bg_floating_window);
+
+        expandedHeaderOffset = measureHeaderHeight();
+        if (expandedHeaderOffset > 0 && floatingView != null && floatingView.getWindowToken() != null) {
+            params.y = Math.max(0, params.y - expandedHeaderOffset);
+            try {
+                windowManager.updateViewLayout(floatingView, params);
+            } catch (Exception e) {
+                Log.d(TAG, "update floating lyrics layout on expand failed", e);
+            }
+        }
 
         // Check boundaries
         rootLayout.post(() -> checkBoundaries());
@@ -612,6 +663,7 @@ public class FloatingLyricsManager {
     }
 
     private void collapse() {
+        if (!isExpanded) return;
         isExpanded = false;
         isSettingsExpanded = false;
         layoutHeader.setVisibility(View.GONE);
@@ -620,6 +672,29 @@ public class FloatingLyricsManager {
 
         // Background transparent
         rootLayout.setBackgroundColor(Color.TRANSPARENT);
+
+        if (floatingView != null && floatingView.getWindowToken() != null) {
+            if (hasPreExpandPosition && !draggedWhileExpanded) {
+                params.y = preExpandY;
+            } else if (expandedHeaderOffset > 0) {
+                params.y += expandedHeaderOffset;
+            }
+            updateScreenSize();
+            if (params.y < 0) params.y = 0;
+            try {
+                windowManager.updateViewLayout(floatingView, params);
+            } catch (Exception e) {
+                Log.d(TAG, "update floating lyrics layout on collapse failed", e);
+            }
+            if (draggedWhileExpanded) {
+                rememberCurrentPosition(screenWidth, screenHeight);
+            }
+            rootLayout.post(() -> checkBoundaries());
+        }
+
+        expandedHeaderOffset = 0;
+        hasPreExpandPosition = false;
+        draggedWhileExpanded = false;
 
         // Cancel auto-collapse timer
         handler.removeCallbacks(autoCollapseTask);
