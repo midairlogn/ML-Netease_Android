@@ -3,7 +3,9 @@ package com.midairlogn.mlnetease.playback.lyrics;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,7 +16,9 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.WindowMetrics;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -176,15 +180,31 @@ public class FloatingLyricsManager {
     }
 
     private void updateScreenSize() {
-        DisplayMetrics metrics = new DisplayMetrics();
-        // Use getRealMetrics to get full screen size including navigation bar area
-        windowManager.getDefaultDisplay().getRealMetrics(metrics);
-        screenWidth = metrics.widthPixels;
-        screenHeight = metrics.heightPixels;
+        int minDimension;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowMetrics windowMetrics = windowManager.getCurrentWindowMetrics();
+            Rect bounds = windowMetrics.getBounds();
+            Insets insets = windowMetrics.getWindowInsets().getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            screenWidth = Math.max(0, bounds.width() - insets.left - insets.right);
+            screenHeight = Math.max(0, bounds.height() - insets.top - insets.bottom);
+            minDimension = Math.min(bounds.width(), bounds.height());
+        } else {
+            DisplayMetrics metrics = new DisplayMetrics();
+            windowManager.getDefaultDisplay().getMetrics(metrics);
+            screenWidth = metrics.widthPixels;
+            screenHeight = metrics.heightPixels;
 
-        // Calculate portrait width (use the smaller dimension to ensure consistent width)
-        int minDimension = Math.min(metrics.widthPixels, metrics.heightPixels);
+            DisplayMetrics realMetrics = new DisplayMetrics();
+            windowManager.getDefaultDisplay().getRealMetrics(realMetrics);
+            minDimension = Math.min(realMetrics.widthPixels, realMetrics.heightPixels);
+        }
+
+        // Calculate portrait width (use the smaller physical dimension to ensure consistent width)
         portraitWidth = (int) (minDimension * 0.9f);
+        if (screenWidth > 0) {
+            portraitWidth = Math.min(portraitWidth, screenWidth);
+        }
     }
 
     private boolean isPortrait(int width, int height) {
