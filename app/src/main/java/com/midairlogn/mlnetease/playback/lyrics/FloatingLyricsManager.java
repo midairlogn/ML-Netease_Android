@@ -155,6 +155,7 @@ public class FloatingLyricsManager {
         this.settingsManager = new SettingsManager(context);
         this.musicPlayerManager = MusicPlayerManager.getInstance(context);
         this.windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        loadPersistedPositions();
         updateScreenSize();
 
         android.os.PowerManager powerManager =
@@ -219,6 +220,21 @@ public class FloatingLyricsManager {
         return isPortrait(width, height) ? portraitPosition : landscapePosition;
     }
 
+    private void loadPersistedPositions() {
+        loadPersistedPosition(true, portraitPosition);
+        loadPersistedPosition(false, landscapePosition);
+    }
+
+    private void loadPersistedPosition(boolean isPortrait, OrientationPosition slot) {
+        SettingsManager.FloatingLyricsPosition saved = settingsManager.getFloatingLyricsPosition(isPortrait);
+        if (saved == null) return;
+        slot.screenW = saved.screenW;
+        slot.screenH = saved.screenH;
+        slot.x = saved.x;
+        slot.y = saved.y;
+        slot.valid = true;
+    }
+
     private void rememberCurrentPosition(int width, int height) {
         OrientationPosition slot = positionSlot(width, height);
         slot.screenW = width;
@@ -226,6 +242,12 @@ public class FloatingLyricsManager {
         slot.x = params.x;
         slot.y = params.y;
         slot.valid = true;
+    }
+
+    private void persistCurrentPosition(int width, int height) {
+        rememberCurrentPosition(width, height);
+        settingsManager.setFloatingLyricsPosition(
+                isPortrait(width, height), width, height, params.x, params.y);
     }
 
     private void applyRememberedOrDefaultPosition() {
@@ -252,7 +274,7 @@ public class FloatingLyricsManager {
                     ? preExpandY
                     : (prevY + expandedHeaderOffset);
         }
-        rememberCurrentPosition(prevW, prevH);
+        persistCurrentPosition(prevW, prevH);
 
         applyRememberedOrDefaultPosition();
         if (isExpanded) {
@@ -435,6 +457,8 @@ public class FloatingLyricsManager {
                             if (!isExpanded) {
                                 expand();
                             }
+                        } else if (!isExpanded) {
+                            persistCurrentPosition(screenWidth, screenHeight);
                         }
                         return true;
 
@@ -582,6 +606,11 @@ public class FloatingLyricsManager {
 
     public void hide() {
         if (floatingView != null) {
+            if (isExpanded && draggedWhileExpanded) {
+                updateScreenSize();
+                params.y = Math.max(0, params.y + expandedHeaderOffset);
+                persistCurrentPosition(screenWidth, screenHeight);
+            }
             try {
                 windowManager.removeView(floatingView);
             } catch (Exception e) {
@@ -687,7 +716,7 @@ public class FloatingLyricsManager {
                 Log.d(TAG, "update floating lyrics layout on collapse failed", e);
             }
             if (draggedWhileExpanded) {
-                rememberCurrentPosition(screenWidth, screenHeight);
+                persistCurrentPosition(screenWidth, screenHeight);
             }
             rootLayout.post(() -> checkBoundaries());
         }

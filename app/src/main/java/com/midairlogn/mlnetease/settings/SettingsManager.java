@@ -40,6 +40,8 @@ public class SettingsManager {
     private static final String KEY_FLOATING_LYRICS_ENABLED = "floating_lyrics_enabled";
     private static final String KEY_LYRIC_COLOR = "lyric_color";
     private static final String KEY_LYRIC_SIZE = "lyric_size";
+    private static final String KEY_FLOATING_LYRICS_POS_PORTRAIT = "floating_lyrics_pos_portrait";
+    private static final String KEY_FLOATING_LYRICS_POS_LANDSCAPE = "floating_lyrics_pos_landscape";
     private static final String KEY_PLAY_MODE = "play_mode";
     private static final String KEY_TRANSLATION_INTEGRATION_ENABLED = "translation_integration_enabled";
     private static final String KEY_APP_VOLUME = "app_volume";
@@ -181,6 +183,50 @@ public class SettingsManager {
 
     public float getLyricSize() {
         return prefs.getFloat(KEY_LYRIC_SIZE, 16f); // Default 16sp
+    }
+
+    public static final class FloatingLyricsPosition {
+        public final int screenW;
+        public final int screenH;
+        public final int x;
+        public final int y;
+
+        public FloatingLyricsPosition(int screenW, int screenH, int x, int y) {
+            this.screenW = screenW;
+            this.screenH = screenH;
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    public void setFloatingLyricsPosition(boolean isPortrait, int screenW, int screenH, int x, int y) {
+        String key = isPortrait ? KEY_FLOATING_LYRICS_POS_PORTRAIT : KEY_FLOATING_LYRICS_POS_LANDSCAPE;
+        String value = screenW + "," + screenH + "," + x + "," + y;
+        if (value.equals(prefs.getString(key, null))) {
+            return;
+        }
+        prefs.edit().putString(key, value).apply();
+    }
+
+    public FloatingLyricsPosition getFloatingLyricsPosition(boolean isPortrait) {
+        String key = isPortrait ? KEY_FLOATING_LYRICS_POS_PORTRAIT : KEY_FLOATING_LYRICS_POS_LANDSCAPE;
+        String raw = prefs.getString(key, null);
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        String[] parts = raw.split(",");
+        if (parts.length != 4) {
+            return null;
+        }
+        try {
+            int screenW = Integer.parseInt(parts[0]);
+            int screenH = Integer.parseInt(parts[1]);
+            int x = Integer.parseInt(parts[2]);
+            int y = Integer.parseInt(parts[3]);
+            return new FloatingLyricsPosition(screenW, screenH, x, y);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     public void setPlayMode(int mode) {
