@@ -457,14 +457,11 @@ public class MusicService extends Service {
         musicPlayerManager.addOnPlaybackModeChangedListener(playbackModeChangedListener);
         musicPlayerManager.addOnSeekListener(seekListener);
 
-        // Initial notification to satisfy startForegroundService requirements
-        Song currentSong = musicPlayerManager.getCurrentSong();
-        if (currentSong != null) {
-            updateMetadata(currentSong);
-        } else {
-            Song placeholder = new Song("", getString(R.string.music_player), getString(R.string.ready_to_play), "", "");
-            showNotification(placeholder, false, getLogoPlaceholder(), true, "service:init-placeholder");
-        }
+        // Initial notification to satisfy startForegroundService requirements.
+        // updateMetadata(null) publishes the placeholder to both the notification
+        // and the (empty-at-launch) MediaSession metadata, so an empty-queue start
+        // and a cleared queue end in the same idle state.
+        updateMetadata(musicPlayerManager.getCurrentSong());
 
         // Ensure PlaybackState is initialized with CustomActions
         updatePlaybackState(isPlaybackActive());
@@ -1128,6 +1125,12 @@ public class MusicService extends Service {
             lastBitmap = null;
             fetchingPicUrl = null;
             Song placeholder = new Song("", getString(R.string.music_player), getString(R.string.ready_to_play), "", "");
+            // Reset the MediaSession metadata as well: leaving the previous song's
+            // title/artist/art published keeps system media surfaces (quick
+            // settings, lock screen, AVRCP) showing the cleared song as paused,
+            // and showNotification()'s session-artwork fallback would repaint the
+            // placeholder with the old cover.
+            updateMediaSessionMetadata(placeholder, getLogoPlaceholder());
             showNotification(placeholder, false, getLogoPlaceholder(), true, "metadata:null-song");
             return;
         }
@@ -1470,13 +1473,16 @@ public class MusicService extends Service {
             Log.w(TAG, "Notifications are disabled, but calling startForeground anyway to satisfy system requirements.");
         }
 
+        boolean hasCurrentSong = song != null;
         if (song == null) {
             song = new Song("", getString(R.string.music_player), getString(R.string.ready_to_play), "", "");
             isPlaying = false;
         }
 
-        // If albumArt is passed as null, try to retrieve from current metadata
-        if (albumArt == null) {
+        // If albumArt is passed as null, try to retrieve it from the current
+        // metadata - but only for a real song. Without a song any session metadata
+        // is stale, and the placeholder must not inherit the previous song's cover.
+        if (albumArt == null && hasCurrentSong) {
             MediaMetadataCompat metadata = mediaSession.getController().getMetadata();
             if (metadata != null) {
                 albumArt = metadata.getBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART);
@@ -1484,9 +1490,9 @@ public class MusicService extends Service {
                     albumArt = metadata.getBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON);
                 }
             }
-            if (albumArt == null) {
-                albumArt = getLogoPlaceholder();
-            }
+        }
+        if (albumArt == null) {
+            albumArt = getLogoPlaceholder();
         }
 
         Intent intent = new Intent(this, PlayerActivity.class);
