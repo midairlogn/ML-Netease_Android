@@ -393,17 +393,16 @@ public class MusicService extends Service {
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         registerBecomingNoisyReceiver();
         settingsManager = new SettingsManager(this);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build())
-                    .setAcceptsDelayedFocusGain(true)
-                    .setWillPauseWhenDucked(true)
-                    .setOnAudioFocusChangeListener(audioFocusChangeListener)
-                    .build();
-        }
+        // minSdk is API 26 (O): AudioFocusRequest is always available.
+        audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build())
+                .setAcceptsDelayedFocusGain(true)
+                .setWillPauseWhenDucked(true)
+                .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                .build();
         floatingLyricsManager = new FloatingLyricsManager(this);
         hearingProtectionController = new HearingProtectionController(this, musicPlayerManager);
         hearingProtectionController.start();
@@ -560,16 +559,12 @@ public class MusicService extends Service {
             return AudioFocusOutcome.FAILED;
         }
         int result;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest == null) {
-                hasAudioFocus = false;
-                audioFocusRequestActive = false;
-                return AudioFocusOutcome.FAILED;
-            }
-            result = audioManager.requestAudioFocus(audioFocusRequest);
-        } else {
-            result = audioManager.requestAudioFocus(audioFocusChangeListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+        if (audioFocusRequest == null) {
+            hasAudioFocus = false;
+            audioFocusRequestActive = false;
+            return AudioFocusOutcome.FAILED;
         }
+        result = audioManager.requestAudioFocus(audioFocusRequest);
         if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             hasAudioFocus = true;
             audioFocusRequestActive = true;
@@ -589,12 +584,8 @@ public class MusicService extends Service {
         if ((!hasAudioFocus && !audioFocusRequestActive) || audioManager == null) {
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest != null) {
-                audioManager.abandonAudioFocusRequest(audioFocusRequest);
-            }
-        } else {
-            audioManager.abandonAudioFocus(audioFocusChangeListener);
+        if (audioFocusRequest != null) {
+            audioManager.abandonAudioFocusRequest(audioFocusRequest);
         }
         hasAudioFocus = false;
         audioFocusRequestActive = false;

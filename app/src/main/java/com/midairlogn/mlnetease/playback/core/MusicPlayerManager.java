@@ -9,7 +9,6 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 
-import com.midairlogn.mlnetease.image.ImageUtils;
 import com.midairlogn.mlnetease.local.media.LocalAudioMetadata;
 import com.midairlogn.mlnetease.local.media.LocalAudioMetadataReader;
 import com.midairlogn.mlnetease.R;
@@ -1389,10 +1388,6 @@ public class MusicPlayerManager {
 
     private String lastSongChangedId = "";
     private void notifySongChanged(Song song) {
-        if (song != null && song.id.equals(lastSongChangedId)) {
-            // Check if picUrl is actually known. If it's the same ID but we are missing picUrl
-            // we might still want to notify, but usually this is just redundant.
-        }
         if (song != null) lastSongChangedId = song.id;
 
         if (isAutoSkipping) {
@@ -1775,20 +1770,6 @@ public class MusicPlayerManager {
         currentLoudnessGainDb = 0f;
     }
 
-    public void release() {
-        persistPlaybackStateSnapshot();
-        cancelActiveFullInfoRequest();
-        stopProgressDispatcher();
-        cancelAppVolumeRamp();
-        clearLoudnessNormalization();
-        mediaPlayerPrepared = false;
-        try {
-            mediaPlayer.release();
-        } catch (Exception ignored) {
-        }
-        instance = null;
-    }
-
     public void removeOnProgressUpdateListener(OnProgressUpdateListener listener) {
         progressUpdateListeners.remove(listener);
         updateProgressDispatcherState();
@@ -1805,15 +1786,6 @@ public class MusicPlayerManager {
     private String lastFullInfoId = "";
     private String lastFullInfoPicUrl = "";
     private void notifyFullInfoAvailable(Song song) {
-        if (song != null && song.id.equals(lastFullInfoId)) {
-            // Check if picUrl actually changed after normalization.
-            if (ImageUtils.isSameImage(song.picUrl, lastFullInfoPicUrl)) {
-                // If the only thing that could trigger a cover refresh (picUrl) is effectively the same,
-                // and we've already notified full info for this ID, we might skip to reduce jitter.
-                // However, we still want to notify for lyrics. Let's check if lyrics changed.
-                // For simplicity, we only deduplicate if we are sure it's redundant.
-            }
-        }
         if (song != null) {
             lastFullInfoId = song.id;
             lastFullInfoPicUrl = song.picUrl;

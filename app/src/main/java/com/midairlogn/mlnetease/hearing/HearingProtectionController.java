@@ -1114,10 +1114,6 @@ public class HearingProtectionController implements
         return settingsManager.getHearingProtectionRestMinutes() * 60_000L;
     }
 
-    private long getFullResetPauseThresholdMs() {
-        return Math.max(RESTORATIVE_PAUSE_MAX_MS, getRestDurationMs());
-    }
-
     private double getPlaybackIntensityMultiplier() {
         return HearingProtectionConfig.getPlaybackIntensityMultiplier(settingsManager.getAppVolume());
     }
