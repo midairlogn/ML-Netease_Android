@@ -414,7 +414,74 @@ public class MusicPlayerManager {
         }
     }
 
+    /**
+     * Clears the whole queue and fully stops playback: the media player is stopped
+     * and reset, every in-flight play request is invalidated so late callbacks
+     * become no-ops, and listeners are told the queue, the playing state, and the
+     * current song are all gone. Used by the playlist sheet's clear action and
+     * whenever a queue mutation leaves it empty.
+     */
+    public void clearPlaylist() {
+        // Invalidate any in-flight play request first, so a stale full-info response,
+        // prepare callback, error, or retry/auto-skip timer is ignored afterwards.
+        cancelActiveFullInfoRequest();
+        activePlayRequestId = playRequestIdGenerator.incrementAndGet();
+        if (pendingSongNotifyRunnable != null) {
+            mainHandler.removeCallbacks(pendingSongNotifyRunnable);
+            pendingSongNotifyRunnable = null;
+        }
+
+        try {
+            if (playbackActive) {
+                mediaPlayer.stop();
+            }
+            mediaPlayer.reset();
+        } catch (Exception e) {
+            Log.w(TAG, "clearPlaylist: mediaPlayer reset failed", e);
+        }
+        playbackActive = false;
+        mediaPlayerPrepared = false;
+        isSwitchingSong = false;
+        isAutoSkipping = false;
+        continuousSkipCount = 0;
+        retryCount = 0;
+        isPaused = true;
+        playWhenPrepared = false;
+        isCompletionListenerEnabled = false;
+        cancelAppVolumeRamp();
+        clearLoudnessNormalization();
+        currentLyric = "";
+        currentTLyric = "";
+
+        // A fresh list instead of clear(): the playlist sheet adapter holds the old
+        // list reference until it is notified, and RecyclerView rebinds against it.
+        playlist = new ArrayList<>();
+        currentIndex = -1;
+        resumePosition = 0;
+        seekPending = false;
+        mediaSeekInFlight = false;
+        issuedSeekPosition = 0;
+        snapshotRestoredPendingMedia = false;
+        restoredWasPlaying = false;
+        keepResumePositionForNextPrepare = false;
+        persistPlaybackQueueSnapshot();
+
+        // Notify the queue first (the sheet collapses), then the stopped state
+        // (forced so idle listeners also see it), then the gone song (mini player
+        // hides, full player closes, service drops to idle).
+        updateProgressDispatcherState();
+        notifyProgressUpdate(0, 0);
+        forceNextPlaybackStateDispatch = true;
+        notifyPlaybackStateChanged(false);
+        notifySongChanged(null);
+        notifyPlaylistChanged();
+    }
+
     public void setPlaylist(List<Song> songs) {
+        if (songs == null || songs.isEmpty()) {
+            clearPlaylist();
+            return;
+        }
         this.playlist = new ArrayList<>(songs);
         this.currentIndex = -1; // Reset current index since playlist changed
         resumePosition = 0;
@@ -525,24 +592,24 @@ public class MusicPlayerManager {
     public void removeFromPlaylist(int index) {
         if (index < 0 || index >= playlist.size()) return;
 
-        boolean wasPlaying = (index == currentIndex);
         playlist.remove(index);
+
+        if (playlist.isEmpty()) {
+            // The queue just emptied: full stop, same as clearing the playlist
+            // (clearPlaylist persists the cleared snapshot and notifies listeners).
+            clearPlaylist();
+            return;
+        }
 
         if (index < currentIndex) {
             currentIndex--;
         } else if (index == currentIndex) {
             // Removed currently playing song
-            if (playlist.isEmpty()) {
-                currentIndex = -1;
-                pause(); // Stop playback
-                notifySongChanged(null);
-            } else {
-                // Play next or previous depending on availability
-                if (currentIndex >= playlist.size()) {
-                    currentIndex = 0; // Wrap to start if was last
-                }
-                play(currentIndex);
+            // Play next or previous depending on availability
+            if (currentIndex >= playlist.size()) {
+                currentIndex = 0; // Wrap to start if was last
             }
+            play(currentIndex);
         }
         persistPlaybackQueueSnapshot();
         notifyPlaylistChanged();
@@ -596,7 +663,7 @@ public class MusicPlayerManager {
 
     public void replacePlaylistAndPlay(List<Song> songs, int startIndex) {
         if (songs == null || songs.isEmpty()) {
-            setPlaylist(new ArrayList<>());
+            clearPlaylist();
             return;
         }
         this.playlist = new ArrayList<>(songs);

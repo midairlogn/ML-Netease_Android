@@ -53,9 +53,8 @@ public class PlaylistBottomSheetFragment extends BottomSheetDialogFragment imple
             AlertDialog dialog = new AlertDialog.Builder(requireContext())
                     .setTitle(R.string.clear_playlist)
                     .setMessage(R.string.hint_clear_playlist)
-                    .setPositiveButton(R.string.yes, (dialogInterface, which) -> {
-                        musicPlayerManager.setPlaylist(new java.util.ArrayList<>());
-                    })
+                    .setPositiveButton(R.string.yes, (dialogInterface, which) ->
+                            musicPlayerManager.clearPlaylist())
                     .setNegativeButton(R.string.no, null)
                     .create();
             if (UiLaunchGuards.showAlertDialogOnce(clearPlaylistDialog, dialog)) {
@@ -145,6 +144,11 @@ public class PlaylistBottomSheetFragment extends BottomSheetDialogFragment imple
             adapter.setSongs(playlist);
         }
         updateTitle();
+        // The queue went empty (clear action, or the last song removed): nothing is
+        // left to list, so collapse the sheet.
+        if (playlist.isEmpty()) {
+            dismissAllowingStateLoss();
+        }
     }
 
     @Override
