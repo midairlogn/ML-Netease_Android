@@ -1000,9 +1000,11 @@ public class MusicService extends Service {
                 || pendingAutoContinueAfterRest
                 || awaitingPostRestPlaybackStart;
         Log.i(TAG, "audio becoming noisy via " + source + ", playbackInFlight=" + playbackInFlight);
-        if (!playbackInFlight) {
-            return;
-        }
+        // Tear down the pause/auto-resume state even when nothing is in flight:
+        // a transient focus loss (e.g. a phone call) may have armed
+        // resumeOnFocusGain or a deferred focus-gain action, and the later
+        // AUDIOFOCUS_GAIN must not restart playback on the speaker. Pausing an
+        // already-paused player is a harmless, deduped no-op.
         pausePlayback(false);
     }
 
