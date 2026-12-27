@@ -12,6 +12,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.view.KeyEvent;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
@@ -28,6 +30,7 @@ import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.res.ResourcesCompat;
 import com.midairlogn.mlnetease.hearing.HearingProtectionController;
 import com.midairlogn.mlnetease.playback.lyrics.FloatingLyricsManager;
 import com.midairlogn.mlnetease.image.ImageManager;
@@ -48,6 +51,7 @@ public class MusicService extends Service {
     private static final String TAG = "MusicService";
     private static final String CHANNEL_ID = "music_channel";
     private static final int NOTIFICATION_ID = 1;
+    private static final int LOGO_PLACEHOLDER_SIZE_PX = 512;
     private static final long POST_REST_PLAYBACK_START_TIMEOUT_MS = 4_000L;
     private static final int MAX_POST_REST_PLAYBACK_RETRIES = 2;
     private static final long POST_REST_AUDIO_FOCUS_RETRY_DELAY_MS = 1_500L;
@@ -208,9 +212,13 @@ public class MusicService extends Service {
      * The playback queue was emptied while this service is alive (playlist cleared,
      * or the last song removed), so nothing can resume afterwards. Disarm every
      * armed auto-resume path, release audio focus, and demote to the idle
-     * placeholder right away instead of waiting for the wind-down timer. The
-     * null-song metadata update that follows then replaces the notification with
-     * the "ready to play" placeholder via the demoted (non-foreground) path.
+     * placeholder right away instead of waiting for the wind-down timer.
+     *
+     * <p>The MediaSession metadata is also switched to the placeholder here:
+     * MediaStyle notifications draw their cover art from the session metadata, and
+     * this event fires before clearPlaylist()'s forced playback-state notification,
+     * so that notification (and any later one) must already be backed by the
+     * placeholder artwork instead of the previous song's cover.
      */
     private void handlePlaybackQueueEmptied() {
         cancelPendingHeadsetHookClicks();
@@ -224,6 +232,7 @@ public class MusicService extends Service {
         resumeOnFocusGain = false;
         abandonAudioFocus();
         cancelIdleWinddown();
+        updateMediaSessionMetadata(createPlaceholderSong(), getLogoPlaceholder());
         if (!serviceDemoted) {
             serviceDemoted = true;
             stopForeground(STOP_FOREGROUND_LEGACY);
@@ -1121,11 +1130,40 @@ public class MusicService extends Service {
         handleExternalPreviousRequest();
     }
 
+    /** The "ready to play" placeholder used whenever no song is current. */
+    private Song createPlaceholderSong() {
+        return new Song("", getString(R.string.music_player), getString(R.string.ready_to_play), "", "");
+    }
+
+    /**
+     * The app logo as a bitmap, used as the artwork whenever there is no song
+     * (the "ready to play" placeholder) or a song's cover is still loading. This
+     * must be a real bitmap, not null: MediaStyle notifications and the system
+     * media controls keep whatever artwork they last had when the new metadata /
+     * notification carries none, which is how a cleared queue ended up showing the
+     * previous song's cover under the placeholder title.
+     */
     private Bitmap getLogoPlaceholder() {
         if (logoPlaceholder == null || logoPlaceholder.isRecycled()) {
-            logoPlaceholder = BitmapFactory.decodeResource(getResources(), R.drawable.ic_ml_app_logo_foreground);
+            logoPlaceholder = renderDrawableToBitmap(R.drawable.ic_ml_app_logo_foreground, LOGO_PLACEHOLDER_SIZE_PX);
         }
         return logoPlaceholder;
+    }
+
+    /**
+     * BitmapFactory.decodeResource() returns null for XML drawables, and the logo
+     * is a vector, so render it onto a bitmap instead.
+     */
+    @Nullable
+    private Bitmap renderDrawableToBitmap(int drawableRes, int sizePx) {
+        Drawable drawable = ResourcesCompat.getDrawable(getResources(), drawableRes, getTheme());
+        if (drawable == null) {
+            return null;
+        }
+        Bitmap bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+        drawable.setBounds(0, 0, sizePx, sizePx);
+        drawable.draw(new Canvas(bitmap));
+        return bitmap;
     }
 
     private void updateMetadata(Song song) {
@@ -1137,7 +1175,7 @@ public class MusicService extends Service {
             // Don't recycle - bitmap may be in ImageManager's LRU cache
             lastBitmap = null;
             fetchingPicUrl = null;
-            Song placeholder = new Song("", getString(R.string.music_player), getString(R.string.ready_to_play), "", "");
+            Song placeholder = createPlaceholderSong();
             // Reset the MediaSession metadata as well: leaving the previous song's
             // title/artist/art published keeps system media surfaces (quick
             // settings, lock screen, AVRCP) showing the cleared song as paused,
@@ -1488,7 +1526,7 @@ public class MusicService extends Service {
 
         boolean hasCurrentSong = song != null;
         if (song == null) {
-            song = new Song("", getString(R.string.music_player), getString(R.string.ready_to_play), "", "");
+            song = createPlaceholderSong();
             isPlaying = false;
         }
 
@@ -1797,7 +1835,8 @@ public class MusicService extends Service {
         cancelActiveArtworkTask();
         // Don't recycle lastBitmap - it may be in ImageManager's cache
         lastBitmap = null;
-        // Don't recycle logoPlaceholder - it's a static resource
+        // Don't recycle logoPlaceholder - the last posted notification / session
+        // metadata may still reference it; let it be garbage collected.
         logoPlaceholder = null;
         if (hearingProtectionController != null) {
             hearingProtectionController.stop();
