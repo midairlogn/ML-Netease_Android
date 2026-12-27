@@ -1145,7 +1145,7 @@ public class MusicService extends Service {
      */
     private Bitmap getLogoPlaceholder() {
         if (logoPlaceholder == null || logoPlaceholder.isRecycled()) {
-            logoPlaceholder = renderDrawableToBitmap(R.drawable.ic_ml_app_logo_foreground, LOGO_PLACEHOLDER_SIZE_PX);
+            logoPlaceholder = renderDrawableToBitmap(R.drawable.ic_ml_app_logo_placeholder, LOGO_PLACEHOLDER_SIZE_PX);
         }
         return logoPlaceholder;
     }

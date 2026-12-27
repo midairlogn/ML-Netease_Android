@@ -94,7 +94,7 @@ public class CoverFragment extends Fragment implements MusicPlayerManager.OnSong
         }
         if (song.embeddedPicture != null && song.embeddedPicture.length > 0) {
             currentEmbeddedCacheKey = "embedded:" + song.id;
-            ImageManager.getInstance().loadOriginalEmbedded(currentEmbeddedCacheKey, song.embeddedPicture, albumCover, R.drawable.ic_ml_app_logo_foreground);
+            ImageManager.getInstance().loadOriginalEmbedded(currentEmbeddedCacheKey, song.embeddedPicture, albumCover, R.drawable.ic_ml_app_logo_placeholder);
             currentUrl = null;
             isPlaceholder = false;
             return;
@@ -104,7 +104,7 @@ public class CoverFragment extends Fragment implements MusicPlayerManager.OnSong
         String urlString = song.picUrl;
         if (urlString == null || urlString.isEmpty()) {
             albumCover.setTag(null);
-            albumCover.setImageResource(R.drawable.ic_ml_app_logo_foreground);
+            albumCover.setImageResource(R.drawable.ic_ml_app_logo_placeholder);
             currentUrl = null;
             isPlaceholder = true;
             return;
@@ -113,6 +113,6 @@ public class CoverFragment extends Fragment implements MusicPlayerManager.OnSong
         currentUrl = ImageUtils.originalImageUrl(urlString);
         isPlaceholder = false;
 
-        ImageManager.getInstance().loadOriginal(currentUrl, albumCover, R.drawable.ic_ml_app_logo_foreground);
+        ImageManager.getInstance().loadOriginal(currentUrl, albumCover, R.drawable.ic_ml_app_logo_placeholder);
     }
 }

@@ -551,11 +551,11 @@ public class MainActivity extends AppCompatActivity implements MusicPlayerManage
         miniPlayerArtist.setText(song.artists);
 
         if (song.embeddedPicture != null && song.embeddedPicture.length > 0) {
-            ImageManager.getInstance().loadEmbedded("embedded:" + song.id, song.embeddedPicture, miniPlayerThumb, R.drawable.ic_ml_app_logo_foreground, false);
+            ImageManager.getInstance().loadEmbedded("embedded:" + song.id, song.embeddedPicture, miniPlayerThumb, R.drawable.ic_ml_app_logo_placeholder, false);
         } else if (song.picUrl != null && !song.picUrl.isEmpty()) {
-            ImageManager.getInstance().loadPlayback(song.picUrl, miniPlayerThumb, R.drawable.ic_ml_app_logo_foreground);
+            ImageManager.getInstance().loadPlayback(song.picUrl, miniPlayerThumb, R.drawable.ic_ml_app_logo_placeholder);
         } else {
-            miniPlayerThumb.setImageResource(R.drawable.ic_ml_app_logo_foreground);
+            miniPlayerThumb.setImageResource(R.drawable.ic_ml_app_logo_placeholder);
             miniPlayerThumb.setTag(null);
         }
     }
