@@ -466,15 +466,15 @@ public class MusicPlayerManager {
         keepResumePositionForNextPrepare = false;
         persistPlaybackQueueSnapshot();
 
-        // Notify the queue first (the sheet collapses), then the stopped state
-        // (forced so idle listeners also see it), then the gone song (mini player
-        // hides, full player closes, service drops to idle).
+        // Notify: the queue change first (the sheet collapses), then the stopped
+        // state (forced so idle listeners also see it), then the gone song (mini
+        // player hides, full player closes, service drops to idle).
         updateProgressDispatcherState();
         notifyProgressUpdate(0, 0);
         forceNextPlaybackStateDispatch = true;
+        notifyPlaylistChanged();
         notifyPlaybackStateChanged(false);
         notifySongChanged(null);
-        notifyPlaylistChanged();
     }
 
     public void setPlaylist(List<Song> songs) {
