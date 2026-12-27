@@ -204,6 +204,32 @@ public class MusicService extends Service {
         stopForeground(STOP_FOREGROUND_LEGACY);
     }
 
+    /**
+     * The playback queue was emptied while this service is alive (playlist cleared,
+     * or the last song removed), so nothing can resume afterwards. Disarm every
+     * armed auto-resume path, release audio focus, and demote to the idle
+     * placeholder right away instead of waiting for the wind-down timer. The
+     * null-song metadata update that follows then replaces the notification with
+     * the "ready to play" placeholder via the demoted (non-foreground) path.
+     */
+    private void handlePlaybackQueueEmptied() {
+        cancelPendingHeadsetHookClicks();
+        clearPostRestPlaybackWait(true);
+        pendingAutoContinueAfterRest = false;
+        pendingFocusGainAction = null;
+        dropPendingFocusGainIntent();
+        pendingFocusGainIntent = null;
+        pausedByBecomingNoisy = false;
+        pausedByFocusLoss = false;
+        resumeOnFocusGain = false;
+        abandonAudioFocus();
+        cancelIdleWinddown();
+        if (!serviceDemoted) {
+            serviceDemoted = true;
+            stopForeground(STOP_FOREGROUND_LEGACY);
+        }
+    }
+
     private void promoteToForeground(String reason) {
         foregroundPromotionPending = true;
         try {
@@ -263,6 +289,12 @@ public class MusicService extends Service {
     private final MusicPlayerManager.OnSongChangedListener songChangedListener = new MusicPlayerManager.OnSongChangedListener() {
         @Override
         public void onSongChanged(Song song) {
+            if (song == null && musicPlayerManager != null && musicPlayerManager.getPlaylist().isEmpty()) {
+                // The queue was emptied while the service is alive (playlist cleared,
+                // or the last song removed). Disarm every auto-resume path and drop to
+                // the idle placeholder before the null-song metadata update below.
+                handlePlaybackQueueEmptied();
+            }
             // Only update basic metadata (title, artist) immediately when song changes.
             // Album art and lyrics will be handled by fullInfoAvailableListener.
             updateMetadata(song);

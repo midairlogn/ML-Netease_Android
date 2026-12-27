@@ -578,6 +578,7 @@ public class FloatingLyricsManager {
         if (!settingsManager.isFloatingLyricsEnabled()) return;
         if (isAppVisible) return; // Do not show if app is visible
         if (!android.provider.Settings.canDrawOverlays(context)) return;
+        if (musicPlayerManager.getCurrentSong() == null) return; // Nothing to show without a current song
         if (floatingView != null && floatingView.getWindowToken() != null) {
             // Already showing, just update settings and return
             applySettings();
@@ -826,8 +827,15 @@ public class FloatingLyricsManager {
     public void onSongChanged(Song song) {
         currentLyrics = null;
         currentLyricIndex = -1;
+        if (song == null) {
+            // The queue was emptied: take the overlay down instead of showing
+            // "No Music" (and do not let it reappear when the app goes to the
+            // background, see show()).
+            hide();
+            return;
+        }
         updateSongInfo(song);
-        showLyricMessage(song == null ? R.string.no_music : R.string.hint_loading);
+        showLyricMessage(R.string.hint_loading);
     }
 
     public void updateSongInfo(Song song) {
