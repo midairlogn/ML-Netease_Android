@@ -639,7 +639,7 @@ public class HearingProtectionController implements
         );
         Log.i(TAG, "startRest: rest started, durationMs=" + restDurationMs
                 + ", doseMs=" + Math.round(accumulatedDose));
-        musicPlayerManager.pause();
+        musicPlayerManager.pause(false);
         scheduleRestFinished(restDurationMs);
         scheduleRestFinishAlarm(restEndWallClockMs);
         requestPlaybackStateRefresh(appContext);

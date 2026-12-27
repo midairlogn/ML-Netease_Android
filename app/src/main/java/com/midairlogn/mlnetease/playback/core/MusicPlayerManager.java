@@ -1044,7 +1044,15 @@ public class MusicPlayerManager {
     }
 
     public void pause() {
-        notifyPlaybackAction(true, PLAYBACK_ACTION_PAUSE);
+        pause(true);
+    }
+
+    /**
+     * @param userInitiated false for system-driven pauses (audio focus loss,
+     *                      headphones disconnected, hearing-protection rest start).
+     */
+    public void pause(boolean userInitiated) {
+        notifyPlaybackAction(userInitiated, PLAYBACK_ACTION_PAUSE);
         playWhenPrepared = false;
         if (!playbackActive) {
             isPaused = true;

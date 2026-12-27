@@ -6,8 +6,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.view.KeyEvent;
@@ -101,6 +103,8 @@ public class MusicService extends Service {
     private boolean audioFocusRequestActive = false;
     private boolean pausedByFocusLoss = false;
     private boolean resumeOnFocusGain = false;
+    private boolean pausedByBecomingNoisy = false;
+    private BroadcastReceiver becomingNoisyReceiver;
     private boolean pendingAutoContinueAfterRest = false;
     private String pendingFocusGainAction = null;
     private Intent pendingFocusGainIntent = null;
@@ -298,12 +302,12 @@ public class MusicService extends Service {
                     pausedByFocusLoss = true;
                     resumeOnFocusGain = true;
                     cancelPendingHeadsetHookClicks();
-                    musicPlayerManager.pause();
+                    musicPlayerManager.pause(false);
                     return;
                 }
                 if (outcome != AudioFocusOutcome.GRANTED) {
                     cancelPendingHeadsetHookClicks();
-                    musicPlayerManager.pause();
+                    musicPlayerManager.pause(false);
                     return;
                 }
             }
@@ -341,7 +345,7 @@ public class MusicService extends Service {
                     pausedByFocusLoss = true;
                     resumeOnFocusGain = true;
                     cancelPendingHeadsetHookClicks();
-                    musicPlayerManager.pause();
+                    musicPlayerManager.pause(false);
                 }
                 break;
             case AudioManager.AUDIOFOCUS_LOSS:
@@ -350,7 +354,7 @@ public class MusicService extends Service {
                 if (isPlaybackActive() || musicPlayerManager.hasPendingPlaybackRequest()) {
                     pausedByFocusLoss = true;
                     cancelPendingHeadsetHookClicks();
-                    musicPlayerManager.pause();
+                    musicPlayerManager.pause(false);
                 }
                 pausedByFocusLoss = false;
                 resumeOnFocusGain = false;
@@ -387,6 +391,7 @@ public class MusicService extends Service {
         musicPlayerManager.restorePlaybackSnapshotIfNeeded();
         notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        registerBecomingNoisyReceiver();
         settingsManager = new SettingsManager(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -689,6 +694,7 @@ public class MusicService extends Service {
                 return false;
             }
         }
+        pausedByBecomingNoisy = false;
         pausedByFocusLoss = false;
         resumeOnFocusGain = false;
         if (ACTION_CANCEL_REST_AND_CONTINUE.equals(action)) {
@@ -741,6 +747,7 @@ public class MusicService extends Service {
         if (!requestAudioFocusForIntent(intent)) {
             return false;
         }
+        pausedByBecomingNoisy = false;
         pausedByFocusLoss = false;
         resumeOnFocusGain = false;
         if (ACTION_PLAY_INDEX.equals(action)) {
@@ -796,6 +803,13 @@ public class MusicService extends Service {
     }
 
     private boolean continuePlaybackAfterExpiredRest() {
+        if (pausedByBecomingNoisy) {
+            // Earphones went away: the rest still completes, but playback must not
+            // auto-continue on the speaker. Wait for an explicit user action.
+            pendingAutoContinueAfterRest = false;
+            clearPostRestPlaybackWait(true);
+            return true;
+        }
         pausedByFocusLoss = false;
         resumeOnFocusGain = false;
         if (!musicPlayerManager.canContinueAfterHearingProtectionRest()) {
@@ -938,6 +952,7 @@ public class MusicService extends Service {
 
     private void handleExternalPlayRequest() {
         repromoteIfDemoted("service:repromote-session-play");
+        pausedByBecomingNoisy = false;
         if (isHearingProtectionRestActive()) {
             performRestCancellationAction(ACTION_CANCEL_REST_AND_CONTINUE);
             return;
@@ -970,6 +985,10 @@ public class MusicService extends Service {
     }
 
     private void handleExternalPauseRequest() {
+        pausePlayback(true);
+    }
+
+    private void pausePlayback(boolean userInitiated) {
         cancelPendingHeadsetHookClicks();
         clearPostRestPlaybackWait(true);
         pendingAutoContinueAfterRest = false;
@@ -978,7 +997,51 @@ public class MusicService extends Service {
         pendingFocusGainIntent = null;
         pausedByFocusLoss = false;
         resumeOnFocusGain = false;
-        musicPlayerManager.pause();
+        musicPlayerManager.pause(userInitiated);
+    }
+
+    private void handleAudioBecomingNoisy(String source) {
+        // The private audio output (headphones / Bluetooth) is gone. Never
+        // auto-resume on the speaker until the user explicitly asks to play.
+        pausedByBecomingNoisy = true;
+        boolean playbackInFlight = isPlaybackActive()
+                || musicPlayerManager.hasPendingPlaybackRequest()
+                || pendingAutoContinueAfterRest
+                || awaitingPostRestPlaybackStart;
+        Log.i(TAG, "audio becoming noisy via " + source + ", playbackInFlight=" + playbackInFlight);
+        if (!playbackInFlight) {
+            return;
+        }
+        pausePlayback(false);
+    }
+
+    private void registerBecomingNoisyReceiver() {
+        if (becomingNoisyReceiver != null) {
+            return;
+        }
+        // ACTION_AUDIO_BECOMING_NOISY is a protected system broadcast sent before the
+        // output reroutes to the speaker, so pausing here avoids any speaker leak.
+        IntentFilter noisyFilter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        becomingNoisyReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                    handleAudioBecomingNoisy("broadcast");
+                }
+            }
+        };
+        registerReceiver(becomingNoisyReceiver, noisyFilter);
+    }
+
+    private void unregisterBecomingNoisyReceiver() {
+        if (becomingNoisyReceiver == null) {
+            return;
+        }
+        try {
+            unregisterReceiver(becomingNoisyReceiver);
+        } catch (IllegalArgumentException ignored) {
+        }
+        becomingNoisyReceiver = null;
     }
 
     private void handleExternalNextRequest() {
@@ -1606,6 +1669,11 @@ public class MusicService extends Service {
                 }
                 boolean shouldContinueAfterRest = forceContinueAfterRest || restExpired;
                 if (shouldContinueAfterRest) {
+                    if (forceContinueAfterRest) {
+                        // Explicit user action (e.g. disabled hearing protection
+                        // mid-rest): lift the becoming-noisy suppression.
+                        pausedByBecomingNoisy = false;
+                    }
                     continuePlaybackAfterExpiredRest();
                 }
                 updatePlaybackState(isPlaybackActive(), true);
@@ -1662,6 +1730,7 @@ public class MusicService extends Service {
         }
         cancelPendingHeadsetHookClicks();
         cancelIdleWinddown();
+        unregisterBecomingNoisyReceiver();
         if (getApplication() instanceof MainApplication) {
             MainApplication app = (MainApplication) getApplication();
             app.removeAppVisibilityListener(appVisibilityListener);
