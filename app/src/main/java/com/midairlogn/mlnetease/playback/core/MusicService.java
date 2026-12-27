@@ -286,15 +286,23 @@ public class MusicService extends Service {
         }
     };
 
+    /**
+     * The playback queue was emptied while this service is alive (playlist cleared,
+     * or the last song removed). clearPlaylist() emits this before its forced
+     * playback-state event, so the idle teardown and demotion run first and that
+     * event's placeholder notification is posted through the demoted
+     * (non-foreground) path instead of a startForeground/stopForeground
+     * round-trip.
+     */
+    private final MusicPlayerManager.OnPlaylistChangedListener playlistChangedListener = playlist -> {
+        if (playlist.isEmpty()) {
+            handlePlaybackQueueEmptied();
+        }
+    };
+
     private final MusicPlayerManager.OnSongChangedListener songChangedListener = new MusicPlayerManager.OnSongChangedListener() {
         @Override
         public void onSongChanged(Song song) {
-            if (song == null && musicPlayerManager != null && musicPlayerManager.getPlaylist().isEmpty()) {
-                // The queue was emptied while the service is alive (playlist cleared,
-                // or the last song removed). Disarm every auto-resume path and drop to
-                // the idle placeholder before the null-song metadata update below.
-                handlePlaybackQueueEmptied();
-            }
             // Only update basic metadata (title, artist) immediately when song changes.
             // Album art and lyrics will be handled by fullInfoAvailableListener.
             updateMetadata(song);
@@ -349,7 +357,11 @@ public class MusicService extends Service {
                     && !headsetHookRestActiveAtFirstClick) {
                 cancelPendingHeadsetHookClicks();
             }
-            scheduleIdleWinddown();
+            // Already demoted (idle wind-down completed, or the queue was just
+            // emptied): nothing is left to wind down, so do not re-arm the timer.
+            if (!serviceDemoted) {
+                scheduleIdleWinddown();
+            }
         }
         updatePlaybackState(isPlaying);
     };
@@ -450,6 +462,7 @@ public class MusicService extends Service {
         initMediaSession();
 
         // Listen to player changes
+        musicPlayerManager.addOnPlaylistChangedListener(playlistChangedListener);
         musicPlayerManager.addOnSongChangedListener(songChangedListener);
         musicPlayerManager.addOnFullInfoAvailableListener(fullInfoAvailableListener);
         musicPlayerManager.addOnPlaybackStateChangedListener(playbackStateChangedListener);
@@ -1774,6 +1787,7 @@ public class MusicService extends Service {
         pendingFocusGainIntent = null;
         clearPostRestPlaybackWait(true);
         abandonAudioFocus();
+        musicPlayerManager.removeOnPlaylistChangedListener(playlistChangedListener);
         musicPlayerManager.removeOnSongChangedListener(songChangedListener);
         musicPlayerManager.removeOnFullInfoAvailableListener(fullInfoAvailableListener);
         musicPlayerManager.removeOnPlaybackStateChangedListener(playbackStateChangedListener);
