@@ -11,13 +11,13 @@ import com.midairlogn.mlnetease.image.ImageManager;
 import com.midairlogn.mlnetease.settings.SettingsManager;
 import com.midairlogn.mlnetease.sharing.ShareCacheCleaner;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class MainApplication extends Application implements Application.ActivityLifecycleCallbacks {
 
     private int activityCount = 0;
-    private List<AppVisibilityListener> listeners = new ArrayList<>();
+    private List<AppVisibilityListener> listeners = new CopyOnWriteArrayList<>();
     private android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable notifyRunnable;
     private boolean shareCacheCleanupQueued;

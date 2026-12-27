@@ -6,6 +6,7 @@ import android.media.MediaPlayer;
 import android.media.audiofx.LoudnessEnhancer;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.util.Log;
 
 import com.midairlogn.mlnetease.image.ImageUtils;
@@ -22,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONObject;
@@ -105,17 +107,18 @@ public class MusicPlayerManager {
     private Runnable pendingSongNotifyRunnable;
     private static final int NOTIFY_DEBOUNCE_MS = 500;
 
-    // Callbacks
-    private List<OnSongChangedListener> songChangedListeners = new ArrayList<>();
-    private List<OnPlaybackStateChangedListener> playbackStateChangedListeners = new ArrayList<>();
-    private List<OnPlaybackBufferingListener> playbackBufferingListeners = new ArrayList<>();
-    private List<OnPlaylistChangedListener> playlistChangedListeners = new ArrayList<>();
-    private List<OnPlaybackModeChangedListener> playbackModeChangedListeners = new ArrayList<>();
-    private List<OnFullInfoAvailableListener> fullInfoAvailableListeners = new ArrayList<>();
-    private List<OnSeekListener> seekListeners = new ArrayList<>();
-    private List<OnProgressUpdateListener> progressUpdateListeners = new ArrayList<>();
-    private List<OnSongCompletionListener> songCompletionListeners = new ArrayList<>();
-    private List<OnPlaybackActionListener> playbackActionListeners = new ArrayList<>();
+    // Callbacks. CopyOnWriteArrayList: listeners may be added/removed while a
+    // notification dispatch is iterating the list on the main thread.
+    private List<OnSongChangedListener> songChangedListeners = new CopyOnWriteArrayList<>();
+    private List<OnPlaybackStateChangedListener> playbackStateChangedListeners = new CopyOnWriteArrayList<>();
+    private List<OnPlaybackBufferingListener> playbackBufferingListeners = new CopyOnWriteArrayList<>();
+    private List<OnPlaylistChangedListener> playlistChangedListeners = new CopyOnWriteArrayList<>();
+    private List<OnPlaybackModeChangedListener> playbackModeChangedListeners = new CopyOnWriteArrayList<>();
+    private List<OnFullInfoAvailableListener> fullInfoAvailableListeners = new CopyOnWriteArrayList<>();
+    private List<OnSeekListener> seekListeners = new CopyOnWriteArrayList<>();
+    private List<OnProgressUpdateListener> progressUpdateListeners = new CopyOnWriteArrayList<>();
+    private List<OnSongCompletionListener> songCompletionListeners = new CopyOnWriteArrayList<>();
+    private List<OnPlaybackActionListener> playbackActionListeners = new CopyOnWriteArrayList<>();
     private boolean isProgressDispatcherRunning = false;
     private final Runnable progressUpdateRunnable = new Runnable() {
         @Override
@@ -195,6 +198,10 @@ public class MusicPlayerManager {
 
     private MediaPlayer createMediaPlayer() {
         MediaPlayer player = new MediaPlayer();
+        // Hold a partial wake lock during playback so the CPU does not doze while
+        // streaming with the screen off; MediaPlayer acquires/releases it around
+        // start/pause/stop automatically.
+        player.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK);
         android.media.AudioAttributes audioAttributes = new android.media.AudioAttributes.Builder()
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
                 .setUsage(android.media.AudioAttributes.USAGE_MEDIA)

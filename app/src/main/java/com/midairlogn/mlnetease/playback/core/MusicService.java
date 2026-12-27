@@ -349,14 +349,14 @@ public class MusicService extends Service {
                 }
                 break;
             case AudioManager.AUDIOFOCUS_LOSS:
-                hasAudioFocus = false;
-                audioFocusRequestActive = false;
                 if (isPlaybackActive() || musicPlayerManager.hasPendingPlaybackRequest()) {
-                    pausedByFocusLoss = true;
                     cancelPendingHeadsetHookClicks();
                     musicPlayerManager.pause(false);
                 }
-                pausedByFocusLoss = false;
+                // Permanent loss: the system revoked the request, so release it to
+                // keep the focus state consistent for the next requestAudioFocus().
+                abandonAudioFocus();
+                pausedByFocusLoss = false; // permanent loss: never auto-resume
                 resumeOnFocusGain = false;
                 pendingFocusGainAction = null;
                 dropPendingFocusGainIntent();
