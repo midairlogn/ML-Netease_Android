@@ -995,11 +995,13 @@ public class MusicService extends Service {
         // The private audio output (headphones / Bluetooth) is gone. Never
         // auto-resume on the speaker until the user explicitly asks to play.
         pausedByBecomingNoisy = true;
-        boolean playbackInFlight = isPlaybackActive()
+        // Diagnostic only: was playback (or a pending playback path) active when
+        // the output disappeared. pausePlayback() below always runs.
+        boolean logInFlight = isPlaybackActive()
                 || musicPlayerManager.hasPendingPlaybackRequest()
                 || pendingAutoContinueAfterRest
                 || awaitingPostRestPlaybackStart;
-        Log.i(TAG, "audio becoming noisy via " + source + ", playbackInFlight=" + playbackInFlight);
+        Log.i(TAG, "audio becoming noisy via " + source + ", inFlight=" + logInFlight);
         // Tear down the pause/auto-resume state even when nothing is in flight:
         // a transient focus loss (e.g. a phone call) may have armed
         // resumeOnFocusGain or a deferred focus-gain action, and the later
