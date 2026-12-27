@@ -1386,10 +1386,7 @@ public class MusicPlayerManager {
         });
     }
 
-    private String lastSongChangedId = "";
     private void notifySongChanged(Song song) {
-        if (song != null) lastSongChangedId = song.id;
-
         if (isAutoSkipping) {
             if (pendingSongNotifyRunnable != null) {
                 mainHandler.removeCallbacks(pendingSongNotifyRunnable);
@@ -1783,14 +1780,7 @@ public class MusicPlayerManager {
         });
     }
 
-    private String lastFullInfoId = "";
-    private String lastFullInfoPicUrl = "";
     private void notifyFullInfoAvailable(Song song) {
-        if (song != null) {
-            lastFullInfoId = song.id;
-            lastFullInfoPicUrl = song.picUrl;
-        }
-
         // Only notify full info if we are not auto-skipping.
         if (isAutoSkipping) {
             return;
