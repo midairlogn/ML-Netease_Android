@@ -1,5 +1,6 @@
 package com.midairlogn.mlnetease.playback.ui;
 
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.media.AudioManager;
@@ -26,6 +27,7 @@ import com.midairlogn.mlnetease.download.core.RemoteAudioPreparationHelper;
 import com.midairlogn.mlnetease.download.model.DownloadTaskSnapshot;
 import com.midairlogn.mlnetease.hearing.HearingProtectionTransportController;
 import com.midairlogn.mlnetease.playback.ui.pager.LyricsFragment;
+import com.midairlogn.mlnetease.MainActivity;
 import com.midairlogn.mlnetease.R;
 import com.midairlogn.mlnetease.download.core.SongDownloadStarter;
 import com.midairlogn.mlnetease.playback.core.MusicPlayerManager;
@@ -54,6 +56,7 @@ public class PlayerActivity extends AppCompatActivity implements MusicPlayerMana
     private SongShareHelper songShareHelper;
     private Toast currentToast;
     private boolean isTracking = false;
+    private boolean closingForEmptyQueue = false;
     private AlertDialog activeDialog;
     private AlertDialog shareProgressDialog;
     private TextView shareProgressMessageView;
@@ -67,10 +70,16 @@ public class PlayerActivity extends AppCompatActivity implements MusicPlayerMana
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        musicPlayerManager = MusicPlayerManager.getInstance(this);
+        if (musicPlayerManager.getCurrentSong() == null) {
+            // Nothing queued: never show an empty player. Close back to the main
+            // screen instead (also covers a stale notification tap).
+            closeToMainScreen();
+            return;
+        }
         setContentView(R.layout.activity_player);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
-        musicPlayerManager = MusicPlayerManager.getInstance(this);
         settingsManager = new SettingsManager(this);
         songShareHelper = new SongShareHelper(this);
 
@@ -95,6 +104,26 @@ public class PlayerActivity extends AppCompatActivity implements MusicPlayerMana
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+    }
+
+    /**
+     * The queue is empty, so the player must not stay on screen. Normally
+     * MainActivity sits right beneath this singleTask activity, so a plain
+     * finish() gives the regular back transition; when this activity is the task
+     * root (opened from the notification with no main screen underneath), bring
+     * MainActivity up explicitly so the user does not land on the launcher.
+     */
+    private void closeToMainScreen() {
+        if (closingForEmptyQueue) {
+            return;
+        }
+        closingForEmptyQueue = true;
+        if (isTaskRoot()) {
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(intent);
+        }
+        finish();
     }
 
     private void initViews() {
@@ -473,6 +502,10 @@ public class PlayerActivity extends AppCompatActivity implements MusicPlayerMana
     @Override
     protected void onStart() {
         super.onStart();
+        if (closingForEmptyQueue) {
+            // Closing on an empty queue: views were never initialized.
+            return;
+        }
         musicPlayerManager.addOnProgressUpdateListener(this);
         onProgressUpdate(musicPlayerManager.getCurrentPosition(), musicPlayerManager.getDuration());
     }
@@ -498,6 +531,12 @@ public class PlayerActivity extends AppCompatActivity implements MusicPlayerMana
 
     @Override
     public void onSongChanged(Song song) {
+        if (song == null) {
+            // The queue was emptied (playlist cleared): close back to the main screen.
+            // Callbacks already arrive on the main thread.
+            closeToMainScreen();
+            return;
+        }
         runOnUiThread(() -> {
             updateSongInfo(song);
             renderProgress(0, 0);
