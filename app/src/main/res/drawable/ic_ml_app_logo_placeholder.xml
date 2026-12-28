@@ -1,18 +1,175 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Flat copy of the round app logo (circle + music note), used as cover
-     artwork while a song's cover loads and for the idle placeholder. A plain
-     vector scales to any size and renders into notification bitmaps without
-     extra code; kept separate from the adaptive-icon foreground so the
-     placeholder artwork can evolve independently of the small icon. -->
+<!-- Polished vinyl-inspired placeholder cover artwork used while a song's cover
+     loads and for the idle notification/player state. Kept separate from the
+     adaptive-icon launcher/badge so the notification badge remains unchanged. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group>
+        <!-- Clip interior lighting and grooves to the circular disc -->
+        <clip-path android:pathData="M54,9a45,45 0 1,0 0,90a45,45 0 1,0 0,-90z" />
+
+        <!-- Base disc: desaturated studio-emerald gradient -->
+        <path android:pathData="M54,9a45,45 0 1,0 0,90a45,45 0 1,0 0,-90z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="92"
+                    android:endY="94"
+                    android:startX="18"
+                    android:startY="16"
+                    android:type="linear">
+                    <item android:color="#618B77" android:offset="0.0" />
+                    <item android:color="#3A6251" android:offset="0.28" />
+                    <item android:color="#244036" android:offset="0.62" />
+                    <item android:color="#152520" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Soft top-left radial sheen for physical disc depth -->
+        <path android:pathData="M54,9a45,45 0 1,0 0,90a45,45 0 1,0 0,-90z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="28"
+                    android:centerY="24"
+                    android:gradientRadius="52"
+                    android:type="radial">
+                    <item android:color="#52A8CEB9" android:offset="0.0" />
+                    <item android:color="#1E6F9883" android:offset="0.45" />
+                    <item android:color="#001D332A" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Subtle lower-right ambient bounce -->
+        <path android:pathData="M54,9a45,45 0 1,0 0,90a45,45 0 1,0 0,-90z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="84"
+                    android:centerY="84"
+                    android:gradientRadius="36"
+                    android:type="radial">
+                    <item android:color="#26638D79" android:offset="0.0" />
+                    <item android:color="#00152520" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Subtle inner edge vignette -->
+        <path android:pathData="M54,9a45,45 0 1,0 0,90a45,45 0 1,0 0,-90z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="54"
+                    android:centerY="54"
+                    android:gradientRadius="45"
+                    android:type="radial">
+                    <item android:color="#00000000" android:offset="0.62" />
+                    <item android:color="#260A1410" android:offset="0.88" />
+                    <item android:color="#4D08110E" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Quiet concentric vinyl grooves -->
+        <path
+            android:pathData="M54,13a41,41 0 1,0 0,82a41,41 0 1,0 0,-82z"
+            android:strokeColor="#22DCEFE5"
+            android:strokeWidth="0.7" />
+        <path
+            android:pathData="M54,16.5a37.5,37.5 0 1,0 0,75a37.5,37.5 0 1,0 0,-75z"
+            android:strokeColor="#14DCEFE5"
+            android:strokeWidth="0.6" />
+        <path
+            android:pathData="M54,20a34,34 0 1,0 0,68a34,34 0 1,0 0,-68z"
+            android:strokeColor="#1CDCEFE5"
+            android:strokeWidth="0.8" />
+        <path
+            android:pathData="M54,23.5a30.5,30.5 0 1,0 0,61a30.5,30.5 0 1,0 0,-61z"
+            android:strokeColor="#12DCEFE5"
+            android:strokeWidth="0.6" />
+        <path
+            android:pathData="M54,27a27,27 0 1,0 0,54a27,27 0 1,0 0,-54z"
+            android:strokeColor="#1ADCEFE5"
+            android:strokeWidth="0.7" />
+
+        <!-- Recessed center label well -->
+        <path android:pathData="M54,32a22,22 0 1,0 0,44a22,22 0 1,0 0,-44z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="49"
+                    android:centerY="48"
+                    android:gradientRadius="26"
+                    android:type="radial">
+                    <item android:color="#28463B" android:offset="0.0" />
+                    <item android:color="#192D26" android:offset="0.72" />
+                    <item android:color="#12211C" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:pathData="M54,32a22,22 0 1,0 0,44a22,22 0 1,0 0,-44z"
+            android:strokeColor="#28B9DFCC"
+            android:strokeWidth="0.8" />
+    </group>
+
+    <!-- Delicate beveled outer rim highlight -->
     <path
-        android:fillColor="@color/ic_ml_app_logo_background"
-        android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2z"/>
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M16,9h-3v5.5c0,1.38 -1.12,2.5 -2.5,2.5S8,15.88 8,14.5 9.12,12 10.5,12c0.57,0 1.08,0.19 1.5,0.51V7h4v2z"/>
+        android:pathData="M54,9.5a44.5,44.5 0 1,0 0,89a44.5,44.5 0 1,0 0,-89z"
+        android:strokeWidth="1.0">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="88"
+                android:endY="88"
+                android:startX="20"
+                android:startY="20"
+                android:type="linear">
+                <item android:color="#78C9E8D7" android:offset="0.0" />
+                <item android:color="#20729B87" android:offset="0.48" />
+                <item android:color="#3B0B1410" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Refined curved eighth note scaled to sit comfortably inside the center well -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.78"
+        android:scaleY="0.78"
+        android:translateX="-0.8"
+        android:translateY="0.6">
+
+        <!-- Soft shadow beneath the center note -->
+        <path
+            android:fillColor="#3A07110E"
+            android:pathData="M54.8,33.6c0.8,-0.2 1.6,0 2.1,0.5c0.6,0.5 1.0,1.2 1.3,2.0c1.4,3.2 4.7,5.4 8.2,8.0c3.4,2.5 5.4,6.0 4.4,10.4c-0.6,2.8 -2.3,4.9 -3.9,6.2c-0.5,0.4 -1.1,0.1 -0.9,-0.6c0.8,-2.5 0.9,-5.1 -0.4,-7.5c-1.3,-2.7 -4.2,-4.3 -7.0,-5.4v18.4c0,5.0 -4.5,9.3 -10.1,9.3c-4.5,0 -7.9,-2.5 -7.9,-6.2c0,-4.4 4.4,-8.3 9.9,-8.3c1.6,0 3.1,0.3 4.4,0.8V35.2C54.9,34.4 54.4,33.7 54.8,33.6z" />
+
+        <!-- Subtle ambient bloom around the note -->
+        <path
+            android:pathData="M54.0,32.0c0.8,-0.2 1.6,0 2.1,0.5c0.6,0.5 1.0,1.2 1.3,2.0c1.4,3.2 4.7,5.4 8.2,8.0c3.4,2.5 5.4,6.0 4.4,10.4c-0.6,2.8 -2.3,4.9 -3.9,6.2c-0.5,0.4 -1.1,0.1 -0.9,-0.6c0.8,-2.5 0.9,-5.1 -0.4,-7.5c-1.3,-2.7 -4.2,-4.3 -7.0,-5.4v18.4c0,5.0 -4.5,9.3 -10.1,9.3c-4.5,0 -7.9,-2.5 -7.9,-6.2c0,-4.4 4.4,-8.3 9.9,-8.3c1.6,0 3.1,0.3 4.4,0.8V33.6C54.1,32.8 53.6,32.1 54.0,32.0z"
+            android:strokeColor="#18DDF5E8"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.4" />
+
+        <!-- Graceful eighth note distinct from the geometric launcher badge icon -->
+        <path android:pathData="M54.0,32.0c0.8,-0.2 1.6,0 2.1,0.5c0.6,0.5 1.0,1.2 1.3,2.0c1.4,3.2 4.7,5.4 8.2,8.0c3.4,2.5 5.4,6.0 4.4,10.4c-0.6,2.8 -2.3,4.9 -3.9,6.2c-0.5,0.4 -1.1,0.1 -0.9,-0.6c0.8,-2.5 0.9,-5.1 -0.4,-7.5c-1.3,-2.7 -4.2,-4.3 -7.0,-5.4v18.4c0,5.0 -4.5,9.3 -10.1,9.3c-4.5,0 -7.9,-2.5 -7.9,-6.2c0,-4.4 4.4,-8.3 9.9,-8.3c1.6,0 3.1,0.3 4.4,0.8V33.6C54.1,32.8 53.6,32.1 54.0,32.0z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="64"
+                    android:endY="74"
+                    android:startX="44"
+                    android:startY="32"
+                    android:type="linear">
+                    <item android:color="#F6FBF8" android:offset="0.0" />
+                    <item android:color="#E1F0E8" android:offset="0.58" />
+                    <item android:color="#C2DDD0" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
 </vector>
