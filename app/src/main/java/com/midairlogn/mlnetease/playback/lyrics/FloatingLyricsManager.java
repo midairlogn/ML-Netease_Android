@@ -8,6 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -56,6 +57,8 @@ public class FloatingLyricsManager {
     private WindowManager windowManager;
     private View floatingView;
     private WindowManager.LayoutParams params;
+    private View touchOverlayView;
+    private WindowManager.LayoutParams touchOverlayParams;
     private SettingsManager settingsManager;
     private MusicPlayerManager musicPlayerManager;
     private OnSettingsActionListener settingsActionListener;
@@ -91,6 +94,7 @@ public class FloatingLyricsManager {
     private boolean draggedWhileSettingsExpanded = false;
     private int expandedHeaderOffset = 0;
     private final Rect lyricsHitRect = new Rect();
+    private final Rect lyricsUnionRect = new Rect();
     private boolean isAppVisible = false;
     private List<LyricLine> currentLyrics;
     private int currentLyricIndex = -1;
@@ -104,6 +108,7 @@ public class FloatingLyricsManager {
     private Handler handler = new Handler(Looper.getMainLooper());
     private Runnable lyricUpdateTask;
     private Runnable autoCollapseTask = this::collapse;
+    private final Runnable syncTouchOverlayTask = this::syncTouchOverlayBounds;
     private static final long AUTO_COLLAPSE_DELAY = 5000;
 
     // Power optimization: the overlay is invisible while the screen is off, so the
@@ -317,6 +322,222 @@ public class FloatingLyricsManager {
         slot.valid = true;
         settingsManager.setFloatingLyricsPosition(
                 isPortrait(width, height), width, height, x, y);
+    }
+
+    private float getPassthroughAlpha() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            InputManager inputManager = (InputManager) context.getSystemService(Context.INPUT_SERVICE);
+            if (inputManager != null) {
+                return Math.min(0.8f, inputManager.getMaximumObscuringOpacityForTouch());
+            }
+            return 0.8f;
+        }
+        return 1.0f;
+    }
+
+    private int getOverlayLayoutType() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+    }
+
+    private void initTouchOverlay() {
+        if (touchOverlayView != null) return;
+        touchOverlayView = new View(context);
+        touchOverlayView.setBackgroundColor(Color.TRANSPARENT);
+        touchOverlayView.setOnTouchListener(new View.OnTouchListener() {
+            private int initialX;
+            private int initialY;
+            private int initialTouchOverlayX;
+            private int initialTouchOverlayY;
+            private float initialTouchX;
+            private float initialTouchY;
+            private boolean isClick = false;
+            private boolean isTouchActive = false;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                if (isExpanded || floatingView == null || params == null || touchOverlayParams == null) {
+                    return false;
+                }
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        updateScreenSize();
+                        initialX = params.x;
+                        initialY = params.y;
+                        initialTouchOverlayX = touchOverlayParams.x;
+                        initialTouchOverlayY = touchOverlayParams.y;
+                        initialTouchX = event.getRawX();
+                        initialTouchY = event.getRawY();
+                        isClick = true;
+                        isTouchActive = true;
+                        return true;
+
+                    case MotionEvent.ACTION_MOVE:
+                        if (!isTouchActive) return false;
+                        int dx = (int) (event.getRawX() - initialTouchX);
+                        int dy = (int) (event.getRawY() - initialTouchY);
+
+                        if (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) {
+                            isClick = false;
+                        }
+
+                        if (!isClick) {
+                            int width = floatingView.getWidth();
+                            int height = floatingView.getHeight();
+                            int newX = clamp(initialX + dx, 0, Math.max(0, screenWidth - width));
+                            int newY = clamp(initialY + dy, 0, Math.max(0, screenHeight - height));
+                            int appliedDx = newX - initialX;
+                            int appliedDy = newY - initialY;
+
+                            params.x = newX;
+                            params.y = newY;
+                            touchOverlayParams.x = initialTouchOverlayX + appliedDx;
+                            touchOverlayParams.y = initialTouchOverlayY + appliedDy;
+                            rememberCurrentPosition(screenWidth, screenHeight);
+                            if (floatingView.getWindowToken() != null) {
+                                try {
+                                    windowManager.updateViewLayout(floatingView, params);
+                                } catch (Exception e) {
+                                    Log.d(TAG, "update floating lyrics layout during drag failed", e);
+                                }
+                            }
+                            if (touchOverlayView != null && touchOverlayView.getWindowToken() != null) {
+                                try {
+                                    windowManager.updateViewLayout(touchOverlayView, touchOverlayParams);
+                                } catch (Exception e) {
+                                    Log.d(TAG, "update touch overlay layout during drag failed", e);
+                                }
+                            }
+                        }
+                        return true;
+
+                    case MotionEvent.ACTION_UP:
+                        if (!isTouchActive) return false;
+                        isTouchActive = false;
+                        if (isClick) {
+                            v.performClick();
+                            expand();
+                        } else {
+                            persistCurrentPosition(screenWidth, screenHeight);
+                        }
+                        return true;
+
+                    case MotionEvent.ACTION_CANCEL:
+                        if (!isTouchActive) return false;
+                        isTouchActive = false;
+                        if (!isClick) {
+                            persistCurrentPosition(screenWidth, screenHeight);
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+
+        touchOverlayParams = new WindowManager.LayoutParams(
+                0,
+                0,
+                getOverlayLayoutType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+        touchOverlayParams.gravity = Gravity.TOP | Gravity.LEFT;
+    }
+
+    private boolean computeVisibleLyricsUnionRect(Rect out) {
+        out.setEmpty();
+        if (layoutLyrics == null) return false;
+        int offsetX = layoutLyrics.getLeft();
+        int offsetY = layoutLyrics.getTop();
+        boolean hasAny = false;
+        TextView[] lines = new TextView[] {
+                tvLyricsCurrent,
+                tvLyricsCurrentTranslation,
+                tvLyricsNext,
+                tvLyricsNextTranslation
+        };
+        for (TextView tv : lines) {
+            if (tv == null || tv.getVisibility() != View.VISIBLE || TextUtils.isEmpty(tv.getText())) {
+                continue;
+            }
+            tv.getHitRect(lyricsHitRect);
+            if (lyricsHitRect.isEmpty()) continue;
+            lyricsHitRect.offset(offsetX, offsetY);
+            if (!hasAny) {
+                out.set(lyricsHitRect);
+                hasAny = true;
+            } else {
+                out.union(lyricsHitRect);
+            }
+        }
+        return hasAny;
+    }
+
+    private void scheduleTouchOverlaySync() {
+        handler.removeCallbacks(syncTouchOverlayTask);
+        if (isExpanded || floatingView == null || rootLayout == null) return;
+        rootLayout.post(syncTouchOverlayTask);
+    }
+
+    private void syncTouchOverlayBounds() {
+        if (isExpanded || floatingView == null || floatingView.getWindowToken() == null || params == null) {
+            removeTouchOverlay();
+            return;
+        }
+        if (!computeVisibleLyricsUnionRect(lyricsUnionRect)) {
+            if (rootLayout != null) {
+                handler.removeCallbacks(syncTouchOverlayTask);
+                handler.postDelayed(syncTouchOverlayTask, 50);
+            }
+            return;
+        }
+
+        int newX = params.x + lyricsUnionRect.left;
+        int newY = params.y + lyricsUnionRect.top;
+        int newW = lyricsUnionRect.width();
+        int newH = lyricsUnionRect.height();
+
+        if (touchOverlayView == null) {
+            initTouchOverlay();
+        }
+        if (touchOverlayView.getWindowToken() == null) {
+            touchOverlayParams.x = newX;
+            touchOverlayParams.y = newY;
+            touchOverlayParams.width = newW;
+            touchOverlayParams.height = newH;
+            try {
+                windowManager.addView(touchOverlayView, touchOverlayParams);
+            } catch (Exception e) {
+                Log.w(TAG, "add touch overlay view failed", e);
+            }
+            return;
+        }
+
+        if (touchOverlayParams.x != newX
+                || touchOverlayParams.y != newY
+                || touchOverlayParams.width != newW
+                || touchOverlayParams.height != newH) {
+            touchOverlayParams.x = newX;
+            touchOverlayParams.y = newY;
+            touchOverlayParams.width = newW;
+            touchOverlayParams.height = newH;
+            try {
+                windowManager.updateViewLayout(touchOverlayView, touchOverlayParams);
+            } catch (Exception e) {
+                Log.d(TAG, "update touch overlay layout failed", e);
+            }
+        }
+    }
+
+    private void removeTouchOverlay() {
+        handler.removeCallbacks(syncTouchOverlayTask);
+        if (touchOverlayView != null && touchOverlayView.getWindowToken() != null) {
+            try {
+                windowManager.removeView(touchOverlayView);
+            } catch (Exception e) {
+                Log.d(TAG, "remove touch overlay view failed", e);
+            }
+        }
     }
 
     private void applyRememberedOrDefaultPosition() {
@@ -608,21 +829,21 @@ public class FloatingLyricsManager {
         });
 
         // Layout Params
-        int layoutType;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            layoutType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
-        } else {
-            layoutType = WindowManager.LayoutParams.TYPE_PHONE;
-        }
+        int layoutType = getOverlayLayoutType();
 
         // Keep a fixed window width (portraitWidth) so lyric line length changes
         // never trigger WindowManager surface resizes or horizontal bouncing.
+        // Collapsed stays FLAG_NOT_TOUCHABLE so blank areas pass touches through
+        // to underlying apps; a transparent hitbox overlay handles text touches.
         params = new WindowManager.LayoutParams(
                 portraitWidth,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 layoutType,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT);
+        params.alpha = getPassthroughAlpha();
 
         params.gravity = Gravity.TOP | Gravity.LEFT;
         applyRememberedOrDefaultPosition();
@@ -693,6 +914,7 @@ public class FloatingLyricsManager {
         }
 
         updateColorSelection(color);
+        scheduleTouchOverlaySync();
     }
 
     private void updateColorSelection(int activeColor) {
@@ -744,10 +966,12 @@ public class FloatingLyricsManager {
         // Update lyrics immediately
         updateLyrics(musicPlayerManager.getCurrentLyric(), musicPlayerManager.getCurrentTLyric());
         updateSongInfo(musicPlayerManager.getCurrentSong());
+        scheduleTouchOverlaySync();
         startLyricUpdates();
     }
 
     public void hide() {
+        removeTouchOverlay();
         if (floatingView != null) {
             if (isExpanded && draggedWhileExpanded) {
                 updateScreenSize();
@@ -777,6 +1001,8 @@ public class FloatingLyricsManager {
     }
 
     private void clearViewReferences() {
+        touchOverlayView = null;
+        touchOverlayParams = null;
         floatingView = null;
         rootLayout = null;
         tvLyricsCurrent = null;
@@ -816,6 +1042,8 @@ public class FloatingLyricsManager {
         hasPreExpandPosition = true;
         draggedWhileExpanded = false;
 
+        removeTouchOverlay();
+
         layoutHeader.setVisibility(View.VISIBLE);
         layoutControls.setVisibility(View.VISIBLE);
 
@@ -823,8 +1051,12 @@ public class FloatingLyricsManager {
         rootLayout.setBackgroundResource(R.drawable.bg_floating_window);
 
         expandedHeaderOffset = measureHeaderHeight();
-        if (expandedHeaderOffset > 0 && floatingView != null && floatingView.getWindowToken() != null) {
+        params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        params.alpha = 1.0f;
+        if (expandedHeaderOffset > 0) {
             params.y = Math.max(0, params.y - expandedHeaderOffset);
+        }
+        if (floatingView != null && floatingView.getWindowToken() != null) {
             try {
                 windowManager.updateViewLayout(floatingView, params);
             } catch (Exception e) {
@@ -858,6 +1090,8 @@ public class FloatingLyricsManager {
             }
             updateScreenSize();
             if (params.y < 0) params.y = 0;
+            params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            params.alpha = getPassthroughAlpha();
             try {
                 windowManager.updateViewLayout(floatingView, params);
             } catch (Exception e) {
@@ -867,6 +1101,7 @@ public class FloatingLyricsManager {
                 persistCurrentPosition(screenWidth, screenHeight);
             }
             rootLayout.post(() -> checkBoundaries());
+            scheduleTouchOverlaySync();
         }
 
         expandedHeaderOffset = 0;
@@ -947,6 +1182,7 @@ public class FloatingLyricsManager {
                 Log.d(TAG, "update floating lyrics layout failed", e);
             }
         }
+        scheduleTouchOverlaySync();
     }
 
     public void onConfigurationChanged() {
@@ -1140,6 +1376,8 @@ public class FloatingLyricsManager {
                         tvLyricsNextTranslation.setVisibility(View.GONE);
                     }
                 }
+
+                scheduleTouchOverlaySync();
             }
 
             // Calculate scrolling
@@ -1178,6 +1416,7 @@ public class FloatingLyricsManager {
             tvLyricsNextTranslation.setText("");
             tvLyricsNextTranslation.setVisibility(View.GONE);
         }
+        scheduleTouchOverlaySync();
     }
 
     private int calculateScrollX(TextView textView, float textWidth, long pos, long startTime, long duration) {
