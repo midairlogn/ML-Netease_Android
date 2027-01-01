@@ -277,6 +277,24 @@ public class FloatingLyricsManager {
         tv.setMaxWidth(Math.max(0, portraitWidth - rootHPad - tvHPad));
     }
 
+    private boolean isPointInsideVisibleLyric(float x, float y) {
+        if (layoutLyrics == null) return false;
+        int lx = (int) (x - layoutLyrics.getLeft());
+        int ly = (int) (y - layoutLyrics.getTop());
+        return isPointInsideTextView(tvLyricsCurrent, lx, ly)
+                || isPointInsideTextView(tvLyricsCurrentTranslation, lx, ly)
+                || isPointInsideTextView(tvLyricsNext, lx, ly)
+                || isPointInsideTextView(tvLyricsNextTranslation, lx, ly);
+    }
+
+    private boolean isPointInsideTextView(TextView tv, int x, int y) {
+        if (tv == null || tv.getVisibility() != View.VISIBLE || TextUtils.isEmpty(tv.getText())) {
+            return false;
+        }
+        tv.getHitRect(lyricsHitRect);
+        return lyricsHitRect.contains(x, y);
+    }
+
     private void rememberCurrentPosition(int width, int height) {
         OrientationPosition slot = positionSlot(width, height);
         slot.screenW = width;
@@ -483,10 +501,11 @@ public class FloatingLyricsManager {
             private float initialTouchX;
             private float initialTouchY;
             private boolean isClick = false;
+            private boolean isTouchActive = false;
 
             @Override
             public boolean onTouch(View v, MotionEvent event) {
-                switch (event.getAction()) {
+                switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_OUTSIDE:
                         if (isExpanded) {
                             collapse();
@@ -494,11 +513,10 @@ public class FloatingLyricsManager {
                         return true;
 
                     case MotionEvent.ACTION_DOWN:
-                        if (!isExpanded && layoutLyrics != null) {
-                            layoutLyrics.getHitRect(lyricsHitRect);
-                            if (!lyricsHitRect.contains((int) event.getX(), (int) event.getY())) {
-                                return false;
-                            }
+                        if (!isExpanded && !isPointInsideVisibleLyric(event.getX(), event.getY())) {
+                            isTouchActive = false;
+                            isClick = false;
+                            return false;
                         }
                         updateScreenSize();
                         handler.removeCallbacks(autoCollapseTask);
@@ -507,9 +525,14 @@ public class FloatingLyricsManager {
                         initialTouchX = event.getRawX();
                         initialTouchY = event.getRawY();
                         isClick = true;
+                        isTouchActive = true;
                         return true; // Consume event
 
                     case MotionEvent.ACTION_UP:
+                        if (!isTouchActive) {
+                            return false;
+                        }
+                        isTouchActive = false;
                         if (isClick) {
                             v.performClick();
                             if (!isExpanded) {
@@ -526,6 +549,10 @@ public class FloatingLyricsManager {
                         return true;
 
                     case MotionEvent.ACTION_CANCEL:
+                        if (!isTouchActive) {
+                            return false;
+                        }
+                        isTouchActive = false;
                         if (!isClick) {
                             if (isExpanded) {
                                 persistPosition(screenWidth, screenHeight, params.x, Math.max(0, params.y + expandedHeaderOffset));
@@ -539,6 +566,9 @@ public class FloatingLyricsManager {
                         return true;
 
                     case MotionEvent.ACTION_MOVE:
+                        if (!isTouchActive) {
+                            return false;
+                        }
                         int dx = (int) (event.getRawX() - initialTouchX);
                         int dy = (int) (event.getRawY() - initialTouchY);
 
