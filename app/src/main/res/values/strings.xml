@@ -185,6 +185,7 @@
     <string name="decrease_text_size" translatable="false">T-</string>
     <string name="next">Next</string>
     <string name="play">Play</string>
+    <string name="pause">Pause</string>
     <string name="previous">Previous</string>
     <string name="toggle_translation">Toggle translation</string>
     <string name="hint_no_shortcut">No shortcuts yet</string>

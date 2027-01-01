@@ -16,6 +16,7 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
@@ -24,6 +25,8 @@ import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.RelativeLayout;
+
+import androidx.core.graphics.ColorUtils;
 
 import com.midairlogn.mlnetease.R;
 import com.midairlogn.mlnetease.hearing.HearingProtectionTransportController;
@@ -39,6 +42,11 @@ import java.util.List;
 public class FloatingLyricsManager {
     private static final String TAG = "FloatingLyricsManager";
 
+    public interface OnSettingsActionListener {
+        void onFloatingLyricsClosed();
+        void onTranslationToggled();
+    }
+
     private static final class OrientationPosition {
         int screenW, screenH, x, y;
         boolean valid;
@@ -49,6 +57,8 @@ public class FloatingLyricsManager {
     private WindowManager.LayoutParams params;
     private SettingsManager settingsManager;
     private MusicPlayerManager musicPlayerManager;
+    private OnSettingsActionListener settingsActionListener;
+    private final int touchSlop;
 
     // Views
     private TextView tvLyricsCurrent;
@@ -66,6 +76,7 @@ public class FloatingLyricsManager {
     private View colorRed, colorBlue, colorGreen, colorYellow, colorPurple;
     private Button btnFontPlus, btnFontMinus;
     private ImageButton btnTranslation;
+    private ImageButton btnPlay;
 
     // State
     private boolean isExpanded = false;
@@ -73,6 +84,9 @@ public class FloatingLyricsManager {
     private int preExpandY = 0;
     private boolean hasPreExpandPosition = false;
     private boolean draggedWhileExpanded = false;
+    private int preSettingsY = 0;
+    private boolean hasPreSettingsPosition = false;
+    private boolean draggedWhileSettingsExpanded = false;
     private int expandedHeaderOffset = 0;
     private boolean isAppVisible = false;
     private List<LyricLine> currentLyrics;
@@ -155,6 +169,7 @@ public class FloatingLyricsManager {
         this.settingsManager = new SettingsManager(context);
         this.musicPlayerManager = MusicPlayerManager.getInstance(context);
         this.windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         loadPersistedPositions();
         updateScreenSize();
 
@@ -171,6 +186,10 @@ public class FloatingLyricsManager {
         // Register listener
         musicPlayerManager.addOnPlaybackStateChangedListener(playbackStateListener);
         musicPlayerManager.addOnSeekListener(seekListener);
+    }
+
+    public void setOnSettingsActionListener(OnSettingsActionListener listener) {
+        this.settingsActionListener = listener;
     }
 
     public void setAppVisible(boolean visible) {
@@ -245,9 +264,18 @@ public class FloatingLyricsManager {
     }
 
     private void persistCurrentPosition(int width, int height) {
-        rememberCurrentPosition(width, height);
+        persistPosition(width, height, params.x, params.y);
+    }
+
+    private void persistPosition(int width, int height, int x, int y) {
+        OrientationPosition slot = positionSlot(width, height);
+        slot.screenW = width;
+        slot.screenH = height;
+        slot.x = x;
+        slot.y = y;
+        slot.valid = true;
         settingsManager.setFloatingLyricsPosition(
-                isPortrait(width, height), width, height, params.x, params.y);
+                isPortrait(width, height), width, height, x, y);
     }
 
     private void applyRememberedOrDefaultPosition() {
@@ -320,7 +348,7 @@ public class FloatingLyricsManager {
         ImageButton btnClose = floatingView.findViewById(R.id.btn_close);
         btnTranslation = floatingView.findViewById(R.id.btn_translation);
         ImageButton btnPrev = floatingView.findViewById(R.id.btn_prev);
-        ImageButton btnPlay = floatingView.findViewById(R.id.btn_play);
+        btnPlay = floatingView.findViewById(R.id.btn_play);
         ImageButton btnNext = floatingView.findViewById(R.id.btn_next);
         ImageButton btnSettings = floatingView.findViewById(R.id.btn_settings);
 
@@ -349,14 +377,8 @@ public class FloatingLyricsManager {
         btnClose.setOnClickListener(v -> {
             settingsManager.setFloatingLyricsEnabled(false);
             hide();
-            // Notify service to update notification icon
-            Intent intent = new Intent(context, MusicService.class);
-            intent.setAction(MusicService.ACTION_UPDATE_SETTINGS);
-            intent.putExtra(MusicService.EXTRA_SETTINGS_UPDATE_MASK, MusicService.SETTINGS_UPDATE_FLOATING_LYRICS);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent);
-            } else {
-                context.startService(intent);
+            if (settingsActionListener != null) {
+                settingsActionListener.onFloatingLyricsClosed();
             }
         });
         btnTranslation.setOnClickListener(v -> {
@@ -364,14 +386,9 @@ public class FloatingLyricsManager {
             boolean newState = !settingsManager.isTranslationIntegrationEnabled();
             settingsManager.setTranslationIntegrationEnabled(newState);
             updateTranslationButtonState();
-            onSettingChanged();
-            Intent intent = new Intent(context, MusicService.class);
-            intent.setAction(MusicService.ACTION_UPDATE_SETTINGS);
-            intent.putExtra(MusicService.EXTRA_SETTINGS_UPDATE_MASK, MusicService.SETTINGS_UPDATE_TRANSLATION_INTEGRATION);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent);
-            } else {
-                context.startService(intent);
+            onSettingChanged(MusicService.SETTINGS_UPDATE_TRANSLATION_INTEGRATION);
+            if (settingsActionListener != null) {
+                settingsActionListener.onTranslationToggled();
             }
         });
         btnPrev.setOnClickListener(v -> {
@@ -424,7 +441,7 @@ public class FloatingLyricsManager {
         });
 
         // Initial play button state
-        btnPlay.setImageResource(musicPlayerManager.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
+        updatePlayButtonState(musicPlayerManager.isPlaying());
         updateTranslationButtonState();
 
         // Drag & Touch Listener
@@ -445,6 +462,7 @@ public class FloatingLyricsManager {
                         return true;
 
                     case MotionEvent.ACTION_DOWN:
+                        updateScreenSize();
                         initialX = params.x;
                         initialY = params.y;
                         initialTouchX = event.getRawX();
@@ -454,10 +472,13 @@ public class FloatingLyricsManager {
 
                     case MotionEvent.ACTION_UP:
                         if (isClick) {
+                            v.performClick();
                             if (!isExpanded) {
                                 expand();
                             }
-                        } else if (!isExpanded) {
+                        } else if (isExpanded) {
+                            persistPosition(screenWidth, screenHeight, params.x, Math.max(0, params.y + expandedHeaderOffset));
+                        } else {
                             persistCurrentPosition(screenWidth, screenHeight);
                         }
                         return true;
@@ -466,7 +487,7 @@ public class FloatingLyricsManager {
                         int dx = (int) (event.getRawX() - initialTouchX);
                         int dy = (int) (event.getRawY() - initialTouchY);
 
-                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                        if (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) {
                             isClick = false;
                             resetAutoCollapseTimer();
                         }
@@ -480,9 +501,6 @@ public class FloatingLyricsManager {
                             int width = floatingView.getWidth();
                             int height = floatingView.getHeight();
 
-                            // Dynamically get current screen size to handle orientation changes
-                            updateScreenSize();
-
                             // Ensure it doesn't go off screen
                             if (newX < 0) newX = 0;
                             if (newY < 0) newY = 0;
@@ -493,6 +511,9 @@ public class FloatingLyricsManager {
                             params.y = newY;
                             if (isExpanded) {
                                 draggedWhileExpanded = true;
+                                if (isSettingsExpanded) {
+                                    draggedWhileSettingsExpanded = true;
+                                }
                             } else {
                                 rememberCurrentPosition(screenWidth, screenHeight);
                             }
@@ -547,6 +568,13 @@ public class FloatingLyricsManager {
         float newSize = Math.max(10f, Math.min(30f, currentSize + delta));
         settingsManager.setLyricSize(newSize);
         applySettings();
+        if (floatingView != null) {
+            updateCurrentLyricLine();
+            if (!musicPlayerManager.isPlaying()) {
+                if (tvLyricsCurrent != null) tvLyricsCurrent.setScrollX(0);
+                if (tvLyricsCurrentTranslation != null) tvLyricsCurrentTranslation.setScrollX(0);
+            }
+        }
     }
 
     private void applySettings() {
@@ -554,19 +582,26 @@ public class FloatingLyricsManager {
         if (color == 0) {
             color = context.getResources().getColor(R.color.lyrics_color_blue, null); // Default blue
         }
+        int translationColor = ColorUtils.setAlphaComponent(color, 0xCC);
 
         // Font Size
         float size = settingsManager.getLyricSize();
         if (tvLyricsCurrent != null) {
             tvLyricsCurrent.setTextSize(size);
             tvLyricsCurrent.setTextColor(color);
+            CharSequence currentText = tvLyricsCurrent.getText();
+            currentTextWidth = currentText == null ? 0f : tvLyricsCurrent.getPaint().measureText(currentText.toString());
         }
         if (tvLyricsNext != null) {
             tvLyricsNext.setTextSize(Math.max(10f, size - 2f));
         }
         if (tvLyricsCurrentTranslation != null) {
             tvLyricsCurrentTranslation.setTextSize(Math.max(9f, size - 4f));
-            tvLyricsCurrentTranslation.setTextColor(color);
+            tvLyricsCurrentTranslation.setTextColor(translationColor);
+            CharSequence transText = tvLyricsCurrentTranslation.getText();
+            currentTranslationWidth = (tvLyricsCurrentTranslation.getVisibility() == View.VISIBLE && transText != null)
+                    ? tvLyricsCurrentTranslation.getPaint().measureText(transText.toString())
+                    : 0f;
         }
         if (tvLyricsNextTranslation != null) {
             tvLyricsNextTranslation.setTextSize(Math.max(9f, size - 5f));
@@ -628,6 +663,9 @@ public class FloatingLyricsManager {
         preExpandY = 0;
         hasPreExpandPosition = false;
         draggedWhileExpanded = false;
+        preSettingsY = 0;
+        hasPreSettingsPosition = false;
+        draggedWhileSettingsExpanded = false;
         expandedHeaderOffset = 0;
     }
 
@@ -651,6 +689,7 @@ public class FloatingLyricsManager {
         btnFontPlus = null;
         btnFontMinus = null;
         btnTranslation = null;
+        btnPlay = null;
     }
 
     private int measureHeaderHeight() {
@@ -725,6 +764,9 @@ public class FloatingLyricsManager {
         expandedHeaderOffset = 0;
         hasPreExpandPosition = false;
         draggedWhileExpanded = false;
+        preSettingsY = 0;
+        hasPreSettingsPosition = false;
+        draggedWhileSettingsExpanded = false;
 
         // Cancel auto-collapse timer
         handler.removeCallbacks(autoCollapseTask);
@@ -733,7 +775,26 @@ public class FloatingLyricsManager {
     private void toggleSettings() {
         if (!isExpanded) return;
         isSettingsExpanded = !isSettingsExpanded;
-        layoutSettings.setVisibility(isSettingsExpanded ? View.VISIBLE : View.GONE);
+        if (isSettingsExpanded) {
+            preSettingsY = params.y;
+            hasPreSettingsPosition = true;
+            draggedWhileSettingsExpanded = false;
+            layoutSettings.setVisibility(View.VISIBLE);
+        } else {
+            layoutSettings.setVisibility(View.GONE);
+            if (hasPreSettingsPosition && !draggedWhileSettingsExpanded
+                    && floatingView != null && floatingView.getWindowToken() != null) {
+                params.y = Math.max(0, preSettingsY);
+                try {
+                    windowManager.updateViewLayout(floatingView, params);
+                } catch (Exception e) {
+                    Log.d(TAG, "restore floating lyrics layout after closing settings failed", e);
+                }
+            }
+            preSettingsY = 0;
+            hasPreSettingsPosition = false;
+            draggedWhileSettingsExpanded = false;
+        }
         rootLayout.post(() -> checkBoundaries());
     }
 
@@ -935,7 +996,7 @@ public class FloatingLyricsManager {
                 if (tvLyricsCurrentTranslation != null) {
                     if (showTranslation && !TextUtils.isEmpty(currentLine.translation)) {
                         tvLyricsCurrentTranslation.setText(currentLine.translation);
-                        tvLyricsCurrentTranslation.setTextColor(highlightColor);
+                        tvLyricsCurrentTranslation.setTextColor(ColorUtils.setAlphaComponent(highlightColor, 0xCC));
                         tvLyricsCurrentTranslation.setVisibility(View.VISIBLE);
                         currentTranslationWidth = tvLyricsCurrentTranslation.getPaint().measureText(currentLine.translation);
                     } else {
@@ -1077,23 +1138,48 @@ public class FloatingLyricsManager {
     }
 
     private void updatePlayButtonState(boolean isPlaying) {
-        if (floatingView != null) {
-            ImageButton btnPlay = floatingView.findViewById(R.id.btn_play);
-            if (btnPlay != null) {
-                btnPlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
-            }
+        if (btnPlay != null) {
+            btnPlay.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+            btnPlay.setContentDescription(context.getString(isPlaying ? R.string.pause : R.string.play));
         }
     }
 
-    // Call this when user toggles the feature in settings
+    // Call this when user toggles the feature or updates related settings
     public void onSettingChanged() {
-        applySettings(); // Update colors/sizes if window is already showing
-        updateTranslationButtonState();
-        updateLyrics(musicPlayerManager.getCurrentLyric(), musicPlayerManager.getCurrentTLyric());
-        if (settingsManager.isFloatingLyricsEnabled()) {
-            show();
-        } else {
+        onSettingChanged(MusicService.SETTINGS_UPDATE_ALL_RUNTIME);
+    }
+
+    public void onSettingChanged(int updateMask) {
+        boolean floatingToggled = (updateMask & MusicService.SETTINGS_UPDATE_FLOATING_LYRICS) != 0;
+        boolean appearanceChanged = (updateMask & MusicService.SETTINGS_UPDATE_LYRIC_APPEARANCE) != 0;
+        boolean translationChanged = (updateMask & MusicService.SETTINGS_UPDATE_TRANSLATION_INTEGRATION) != 0;
+
+        if (floatingToggled && !settingsManager.isFloatingLyricsEnabled()) {
             hide();
+            return;
+        }
+
+        boolean wasShowing = floatingView != null && floatingView.getWindowToken() != null;
+        if (floatingToggled && !wasShowing) {
+            show();
+            return;
+        }
+
+        if (!wasShowing) {
+            return;
+        }
+
+        if (appearanceChanged) {
+            applySettings();
+            updateCurrentLyricLine();
+            if (!musicPlayerManager.isPlaying()) {
+                if (tvLyricsCurrent != null) tvLyricsCurrent.setScrollX(0);
+                if (tvLyricsCurrentTranslation != null) tvLyricsCurrentTranslation.setScrollX(0);
+            }
+        }
+        if (translationChanged) {
+            updateTranslationButtonState();
+            updateLyrics(musicPlayerManager.getCurrentLyric(), musicPlayerManager.getCurrentTLyric());
         }
     }
 

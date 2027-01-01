@@ -457,6 +457,17 @@ public class MusicService extends Service {
                 .setOnAudioFocusChangeListener(audioFocusChangeListener)
                 .build();
         floatingLyricsManager = new FloatingLyricsManager(this);
+        floatingLyricsManager.setOnSettingsActionListener(new FloatingLyricsManager.OnSettingsActionListener() {
+            @Override
+            public void onFloatingLyricsClosed() {
+                updatePlaybackState(isPlaybackActive());
+            }
+
+            @Override
+            public void onTranslationToggled() {
+                // Keep listener hook explicit; FloatingLyricsManager already applies translation changes locally.
+            }
+        });
         hearingProtectionController = new HearingProtectionController(this, musicPlayerManager);
         hearingProtectionController.start();
 
@@ -530,7 +541,7 @@ public class MusicService extends Service {
                     }
                     sm.setFloatingLyricsEnabled(!currentState);
                     if (floatingLyricsManager != null) {
-                        floatingLyricsManager.onSettingChanged();
+                        floatingLyricsManager.onSettingChanged(SETTINGS_UPDATE_FLOATING_LYRICS);
                     }
                     updatePlaybackState(isPlaybackActive());
                 }
@@ -1687,7 +1698,7 @@ public class MusicService extends Service {
                 | SETTINGS_UPDATE_LYRIC_APPEARANCE
                 | SETTINGS_UPDATE_TRANSLATION_INTEGRATION)) != 0;
         if (floatingLyricsSettingsChanged && floatingLyricsManager != null) {
-            floatingLyricsManager.onSettingChanged();
+            floatingLyricsManager.onSettingChanged(updateMask);
         }
         if ((updateMask & SETTINGS_UPDATE_FLOATING_LYRICS) != 0) {
             updatePlaybackState(isPlaybackActive());
@@ -1718,13 +1729,13 @@ public class MusicService extends Service {
                 boolean currentState = sm.isFloatingLyricsEnabled();
                 if (!currentState) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
-                        android.widget.Toast.makeText(this, R.string.hint_grant_overlay_app_settings, android.widget.Toast.LENGTH_LONG).show();
-                        return START_NOT_STICKY;
+                        android.widget.Toast.makeText(this, R.string.hint_grant_overlay_settings, android.widget.Toast.LENGTH_LONG).show();
+                        return START_STICKY;
                     }
                 }
                 sm.setFloatingLyricsEnabled(!currentState);
                 if (floatingLyricsManager != null) {
-                    floatingLyricsManager.onSettingChanged();
+                    floatingLyricsManager.onSettingChanged(SETTINGS_UPDATE_FLOATING_LYRICS);
                 }
                 updatePlaybackState(isPlaybackActive());
             } else if (ACTION_UPDATE_SETTINGS.equals(action)) {

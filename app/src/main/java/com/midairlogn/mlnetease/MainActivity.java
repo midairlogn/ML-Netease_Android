@@ -428,7 +428,7 @@ public class MainActivity extends AppCompatActivity implements MusicPlayerManage
                                         Uri.parse("package:" + getPackageName()));
                                 startActivityForResult(intent, REQUEST_CODE_OVERLAY);
                             })
-                            .setNegativeButton(R.string.exit, (dialogInterface, which) -> finish())
+                            .setNegativeButton(R.string.cancel, (dialogInterface, which) -> startMusicService())
                             .setCancelable(false)
                             .create();
                     showManagedDialog(dialog);

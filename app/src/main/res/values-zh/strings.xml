@@ -132,6 +132,7 @@
     <string name="song">单曲</string>
     <string name="next">下一首</string>
     <string name="play">播放</string>
+    <string name="pause">暂停</string>
     <string name="previous">上一首</string>
     <string name="toggle_translation">开启翻译</string>
     <string name="current_playlist">播放列表</string>
