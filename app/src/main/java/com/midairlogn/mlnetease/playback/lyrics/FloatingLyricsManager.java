@@ -6,6 +6,8 @@ import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -607,6 +609,32 @@ public class FloatingLyricsManager {
             tvLyricsNextTranslation.setTextSize(Math.max(9f, size - 5f));
             tvLyricsNextTranslation.setTextColor(context.getResources().getColor(R.color.dim_translation_color, null));
         }
+
+        updateColorSelection(color);
+    }
+
+    private void updateColorSelection(int activeColor) {
+        applyColorSwatch(colorRed, context.getResources().getColor(R.color.lyrics_color_red, null), activeColor);
+        applyColorSwatch(colorBlue, context.getResources().getColor(R.color.lyrics_color_blue, null), activeColor);
+        applyColorSwatch(colorGreen, context.getResources().getColor(R.color.lyrics_color_green, null), activeColor);
+        applyColorSwatch(colorYellow, context.getResources().getColor(R.color.lyrics_color_yellow, null), activeColor);
+        applyColorSwatch(colorPurple, context.getResources().getColor(R.color.lyrics_color_purple, null), activeColor);
+    }
+
+    private void applyColorSwatch(View swatch, int swatchColor, int activeColor) {
+        if (swatch == null) return;
+        float density = context.getResources().getDisplayMetrics().density;
+        int insetPx = Math.round(6f * density);
+        boolean selected = swatchColor == activeColor;
+
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(swatchColor);
+        if (selected) {
+            circle.setStroke(Math.round(2.5f * density), Color.WHITE);
+        }
+        swatch.setBackground(new InsetDrawable(circle, insetPx));
+        swatch.setSelected(selected);
     }
 
     public void show() {

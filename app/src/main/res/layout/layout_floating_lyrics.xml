@@ -17,13 +17,17 @@
 
         <ImageView
             android:id="@+id/iv_icon"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:padding="8dp"
             android:src="@drawable/ic_music_note"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
             app:tint="@color/floating_window_music_note_color"
             android:layout_alignParentStart="true"
             android:layout_centerVertical="true"
-            android:contentDescription="@null"/>
+            android:contentDescription="@string/music_player"/>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -32,8 +36,8 @@
             android:layout_toEndOf="@id/iv_icon"
             android:layout_toStartOf="@id/btn_close"
             android:layout_centerVertical="true"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
             <TextView
                 android:id="@+id/tv_floating_song_title"
@@ -59,10 +63,12 @@
 
         <ImageButton
             android:id="@+id/btn_close"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:padding="8dp"
+            android:scaleType="centerInside"
             android:src="@drawable/ic_close"
-            android:background="@android:color/transparent"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:layout_alignParentEnd="true"
             android:layout_centerVertical="true"
             android:contentDescription="@string/close"/>
@@ -70,16 +76,15 @@
 
     <!-- Lyrics -->
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:layout_gravity="center_horizontal">
+        android:gravity="center_horizontal">
 
         <TextView
             android:id="@+id/tv_lyrics_current"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxWidth="300dp"
             android:text="@string/hint_current_lyrics_floating_window"
             android:textColor="@color/floating_window_lyrics_main_current_color"
             android:textSize="16sp"
@@ -100,7 +105,6 @@
             android:id="@+id/tv_lyrics_current_translation"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxWidth="300dp"
             android:text=""
             android:textColor="@color/floating_window_lyrics_translation_main_current_color"
             android:textSize="12sp"
@@ -121,7 +125,6 @@
             android:id="@+id/tv_lyrics_next"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxWidth="300dp"
             android:text=""
             android:textColor="@color/floating_window_lyrics_secondary_current_color"
             android:textSize="14sp"
@@ -140,7 +143,6 @@
             android:id="@+id/tv_lyrics_next_translation"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxWidth="300dp"
             android:text=""
             android:textColor="@color/floating_window_lyrics_translation_secondary_current_color"
             android:textSize="11sp"
@@ -165,51 +167,51 @@
         android:orientation="horizontal"
         android:gravity="center"
         android:visibility="gone"
-        android:layout_marginTop="8dp">
+        android:layout_marginTop="4dp">
 
         <ImageButton
             android:id="@+id/btn_translation"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="32dp"
+            android:layout_height="40dp"
             android:src="@drawable/ic_translate"
-            android:background="@android:color/transparent"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/toggle_translation"/>
 
         <ImageButton
             android:id="@+id/btn_prev"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="32dp"
+            android:layout_height="40dp"
             android:src="@drawable/ic_skip_previous"
-            android:background="@android:color/transparent"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/previous"/>
 
         <ImageButton
             android:id="@+id/btn_play"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="32dp"
+            android:layout_height="40dp"
             android:src="@drawable/ic_play"
-            android:background="@android:color/transparent"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/play"/>
 
         <ImageButton
             android:id="@+id/btn_next"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="32dp"
+            android:layout_height="40dp"
             android:src="@drawable/ic_skip_next"
-            android:background="@android:color/transparent"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/next"/>
 
         <ImageButton
             android:id="@+id/btn_settings"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_height="32dp"
+            android:layout_height="40dp"
             android:src="@drawable/ic_settings"
-            android:background="@android:color/transparent"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/settings"/>
     </LinearLayout>
 
@@ -219,9 +221,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center"
+        android:gravity="center_vertical"
         android:visibility="gone"
-        android:layout_marginTop="8dp">
+        android:layout_marginTop="4dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -232,54 +234,76 @@
 
             <View
                 android:id="@+id/color_red"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:background="@color/lyrics_color_red"
-                android:layout_margin="4dp"/>
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/highlight_color_red"/>
             <View
                 android:id="@+id/color_blue"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:background="@color/lyrics_color_blue"
-                android:layout_margin="4dp"/>
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/highlight_color_blue"/>
             <View
                 android:id="@+id/color_green"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:background="@color/lyrics_color_green"
-                android:layout_margin="4dp"/>
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/highlight_color_green"/>
             <View
                 android:id="@+id/color_yellow"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:background="@color/lyrics_color_yellow"
-                android:layout_margin="4dp"/>
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/highlight_color_yellow"/>
             <View
                 android:id="@+id/color_purple"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:background="@color/lyrics_color_purple"
-                android:layout_margin="4dp"/>
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/highlight_color_purple"/>
         </LinearLayout>
 
 
         <Button
-            android:id="@+id/btn_font_plus"
+            android:id="@+id/btn_font_minus"
+            style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:minWidth="48dp"
-            android:minHeight="48dp"
-            android:text="@string/increase_text_size"
-            android:textSize="14sp"/>
+            android:minWidth="44dp"
+            android:minHeight="40dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:text="@string/decrease_text_size"
+            android:textColor="@android:color/white"
+            android:textSize="14sp"
+            android:contentDescription="@string/decrease_font_size"/>
 
         <Button
-            android:id="@+id/btn_font_minus"
+            android:id="@+id/btn_font_plus"
+            style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:minWidth="48dp"
-            android:minHeight="48dp"
-            android:text="@string/decrease_text_size"
-            android:textSize="14sp"/>
+            android:minWidth="44dp"
+            android:minHeight="40dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:text="@string/increase_text_size"
+            android:textColor="@android:color/white"
+            android:textSize="14sp"
+            android:contentDescription="@string/increase_font_size"/>
 
     </LinearLayout>
 
