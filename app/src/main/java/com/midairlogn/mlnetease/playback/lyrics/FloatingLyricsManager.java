@@ -90,7 +90,6 @@ public class FloatingLyricsManager {
     private boolean hasPreSettingsPosition = false;
     private boolean draggedWhileSettingsExpanded = false;
     private int expandedHeaderOffset = 0;
-    private int collapsedCenterX = 0;
     private boolean isAppVisible = false;
     private List<LyricLine> currentLyrics;
     private int currentLyricIndex = -1;
@@ -263,7 +262,12 @@ public class FloatingLyricsManager {
     }
 
     private int canonicalExpandedX(int width) {
-        return clamp(collapsedCenterX - portraitWidth / 2, 0, Math.max(0, width - portraitWidth));
+        int leftEdge = params.x + (width - portraitWidth) / 2;
+        return clamp(leftEdge, 0, Math.max(0, width - portraitWidth));
+    }
+
+    private int maxHorizontalOffset(int width, int windowWidth) {
+        return Math.max(0, (width - windowWidth) / 2);
     }
 
     private void updateLyricMaxWidths() {
@@ -281,58 +285,17 @@ public class FloatingLyricsManager {
         tv.setMaxWidth(Math.max(0, portraitWidth - rootHPad - tvHPad));
     }
 
-    private int measureLineWidth(TextView tv, float cachedWidth) {
-        if (tv == null || tv.getVisibility() != View.VISIBLE) return 0;
-        CharSequence text = tv.getText();
-        if (text == null || text.length() == 0) return 0;
-        float textW = cachedWidth > 0f ? cachedWidth : tv.getPaint().measureText(text.toString());
-        return (int) Math.ceil(textW) + tv.getPaddingLeft() + tv.getPaddingRight();
-    }
-
-    private int measureCollapsedWidth() {
-        if (rootLayout == null || portraitWidth <= 0) return portraitWidth;
-        int rootHPad = rootLayout.getPaddingLeft() + rootLayout.getPaddingRight();
-        int maxContent = 0;
-        maxContent = Math.max(maxContent, measureLineWidth(tvLyricsCurrent, currentTextWidth));
-        maxContent = Math.max(maxContent, measureLineWidth(tvLyricsCurrentTranslation, currentTranslationWidth));
-        maxContent = Math.max(maxContent, measureLineWidth(tvLyricsNext, -1f));
-        maxContent = Math.max(maxContent, measureLineWidth(tvLyricsNextTranslation, -1f));
-
-        float density = context.getResources().getDisplayMetrics().density;
-        int minWidth = Math.min(portraitWidth, Math.round(48f * density));
-        return clamp(maxContent + rootHPad, minWidth, portraitWidth);
-    }
-
-    private void applyCollapsedWindowSize(boolean forceUpdate) {
-        if (isExpanded || floatingView == null || params == null) return;
-        if (floatingView.getWindowToken() == null) return;
-
-        int newWidth = measureCollapsedWidth();
-        int newX = clamp(collapsedCenterX - newWidth / 2, 0, Math.max(0, screenWidth - newWidth));
-        if (!forceUpdate && params.width == newWidth && params.x == newX) {
-            return;
-        }
-        params.width = newWidth;
-        params.x = newX;
-        try {
-            windowManager.updateViewLayout(floatingView, params);
-        } catch (Exception e) {
-            Log.d(TAG, "update floating lyrics collapsed size failed", e);
-        }
-    }
-
     private void rememberCurrentPosition(int width, int height) {
         OrientationPosition slot = positionSlot(width, height);
         slot.screenW = width;
         slot.screenH = height;
-        slot.x = isExpanded ? params.x : canonicalExpandedX(width);
+        slot.x = canonicalExpandedX(width);
         slot.y = params.y;
         slot.valid = true;
     }
 
     private void persistCurrentPosition(int width, int height) {
-        int canonicalX = isExpanded ? params.x : canonicalExpandedX(width);
-        persistPosition(width, height, canonicalX, params.y);
+        persistPosition(width, height, canonicalExpandedX(width), params.y);
     }
 
     private void persistPosition(int width, int height, int x, int y) {
@@ -349,12 +312,14 @@ public class FloatingLyricsManager {
     private void applyRememberedOrDefaultPosition() {
         OrientationPosition slot = positionSlot(screenWidth, screenHeight);
         if (slot.valid && slot.screenW == screenWidth && slot.screenH == screenHeight) {
-            params.x = slot.x;
+            // slot.x is the canonical left edge of the expanded (portraitWidth) window;
+            // params.x is the offset from screen center for Gravity.CENTER_HORIZONTAL.
+            int maxExpandedOffset = maxHorizontalOffset(screenWidth, portraitWidth);
+            int centerOffset = slot.x - (screenWidth - portraitWidth) / 2;
+            params.x = clamp(centerOffset, -maxExpandedOffset, maxExpandedOffset);
             params.y = slot.y;
-            collapsedCenterX = slot.x + portraitWidth / 2;
         } else {
-            params.x = (screenWidth - portraitWidth) / 2;
-            collapsedCenterX = screenWidth / 2;
+            params.x = 0;
             // Default position: Bottom area (approx 80% down)
             params.y = (int) (screenHeight * 0.8f);
         }
@@ -364,7 +329,7 @@ public class FloatingLyricsManager {
         if (floatingView == null || floatingView.getWindowToken() == null) return;
         int prevW = screenWidth, prevH = screenHeight;
         int prevY = params.y;
-        int prevCanonicalX = isExpanded ? params.x : canonicalExpandedX(prevW);
+        int prevCanonicalX = canonicalExpandedX(prevW);
         updateScreenSize();
         if (screenWidth == prevW && screenHeight == prevH) return;
 
@@ -393,13 +358,13 @@ public class FloatingLyricsManager {
                 hasPreSettingsPosition = false;
                 draggedWhileSettingsExpanded = false;
             }
-            try {
-                windowManager.updateViewLayout(floatingView, params);
-            } catch (Exception e) {
-                Log.d(TAG, "update floating lyrics layout on display change failed", e);
-            }
         } else {
-            applyCollapsedWindowSize(true);
+            params.width = WindowManager.LayoutParams.WRAP_CONTENT;
+        }
+        try {
+            windowManager.updateViewLayout(floatingView, params);
+        } catch (Exception e) {
+            Log.d(TAG, "update floating lyrics layout on display change failed", e);
         }
         checkBoundaries();
     }
@@ -545,6 +510,7 @@ public class FloatingLyricsManager {
 
                     case MotionEvent.ACTION_DOWN:
                         updateScreenSize();
+                        handler.removeCallbacks(autoCollapseTask);
                         initialX = params.x;
                         initialY = params.y;
                         initialTouchX = event.getRawX();
@@ -557,13 +523,27 @@ public class FloatingLyricsManager {
                             v.performClick();
                             if (!isExpanded) {
                                 expand();
+                            } else {
+                                resetAutoCollapseTimer();
                             }
                         } else if (isExpanded) {
-                            collapsedCenterX = params.x + portraitWidth / 2;
-                            persistPosition(screenWidth, screenHeight, params.x, Math.max(0, params.y + expandedHeaderOffset));
+                            persistPosition(screenWidth, screenHeight, canonicalExpandedX(screenWidth), Math.max(0, params.y + expandedHeaderOffset));
+                            resetAutoCollapseTimer();
                         } else {
-                            collapsedCenterX = params.x + params.width / 2;
                             persistPosition(screenWidth, screenHeight, canonicalExpandedX(screenWidth), params.y);
+                        }
+                        return true;
+
+                    case MotionEvent.ACTION_CANCEL:
+                        if (!isClick) {
+                            if (isExpanded) {
+                                persistPosition(screenWidth, screenHeight, canonicalExpandedX(screenWidth), Math.max(0, params.y + expandedHeaderOffset));
+                            } else {
+                                persistPosition(screenWidth, screenHeight, canonicalExpandedX(screenWidth), params.y);
+                            }
+                        }
+                        if (isExpanded) {
+                            resetAutoCollapseTimer();
                         }
                         return true;
 
@@ -573,34 +553,24 @@ public class FloatingLyricsManager {
 
                         if (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) {
                             isClick = false;
-                            resetAutoCollapseTimer();
                         }
 
                         if (!isClick) {
-                            int newX = initialX + dx;
-                            int newY = initialY + dy;
-
-                            // Check boundaries
-                            // We need to measure view size to keep it inside
-                            int width = floatingView.getWidth();
+                            int width = isExpanded ? portraitWidth : floatingView.getWidth();
                             int height = floatingView.getHeight();
+                            int maxOffsetX = maxHorizontalOffset(screenWidth, width);
 
-                            // Ensure it doesn't go off screen
-                            if (newX < 0) newX = 0;
-                            if (newY < 0) newY = 0;
-                            if (newX + width > screenWidth) newX = screenWidth - width;
-                            if (newY + height > screenHeight) newY = screenHeight - height;
+                            int newX = clamp(initialX + dx, -maxOffsetX, maxOffsetX);
+                            int newY = clamp(initialY + dy, 0, Math.max(0, screenHeight - height));
 
                             params.x = newX;
                             params.y = newY;
                             if (isExpanded) {
                                 draggedWhileExpanded = true;
-                                collapsedCenterX = params.x + portraitWidth / 2;
                                 if (isSettingsExpanded) {
                                     draggedWhileSettingsExpanded = true;
                                 }
                             } else {
-                                collapsedCenterX = params.x + params.width / 2;
                                 rememberCurrentPosition(screenWidth, screenHeight);
                             }
                             if (floatingView.getWindowToken() != null) {
@@ -625,19 +595,17 @@ public class FloatingLyricsManager {
             layoutType = WindowManager.LayoutParams.TYPE_PHONE;
         }
 
-        // Use portraitWidth to ensure consistent width regardless of orientation
+        // Collapsed uses WRAP_CONTENT with CENTER_HORIZONTAL so lyric changes
+        // re-center atomically in ViewRootImpl with zero manual window-x jumps.
         params = new WindowManager.LayoutParams(
-                portraitWidth,
+                WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 layoutType,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                 PixelFormat.TRANSLUCENT);
 
-        params.gravity = Gravity.TOP | Gravity.LEFT;
+        params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         applyRememberedOrDefaultPosition();
-        int initialWidth = measureCollapsedWidth();
-        params.width = initialWidth;
-        params.x = clamp(collapsedCenterX - initialWidth / 2, 0, Math.max(0, screenWidth - initialWidth));
 
     }
 
@@ -675,11 +643,16 @@ public class FloatingLyricsManager {
 
         // Font Size
         float size = settingsManager.getLyricSize();
+        boolean hasActiveLyric = currentLyrics != null && !currentLyrics.isEmpty() && currentLyricIndex >= 0;
         if (tvLyricsCurrent != null) {
             tvLyricsCurrent.setTextSize(size);
             tvLyricsCurrent.setTextColor(color);
-            CharSequence currentText = tvLyricsCurrent.getText();
-            currentTextWidth = currentText == null ? 0f : tvLyricsCurrent.getPaint().measureText(currentText.toString());
+            if (hasActiveLyric) {
+                CharSequence currentText = tvLyricsCurrent.getText();
+                currentTextWidth = currentText == null ? 0f : tvLyricsCurrent.getPaint().measureText(currentText.toString());
+            } else {
+                currentTextWidth = 0f;
+            }
         }
         if (tvLyricsNext != null) {
             tvLyricsNext.setTextSize(Math.max(10f, size - 2f));
@@ -687,10 +660,12 @@ public class FloatingLyricsManager {
         if (tvLyricsCurrentTranslation != null) {
             tvLyricsCurrentTranslation.setTextSize(Math.max(9f, size - 4f));
             tvLyricsCurrentTranslation.setTextColor(translationColor);
-            CharSequence transText = tvLyricsCurrentTranslation.getText();
-            currentTranslationWidth = (tvLyricsCurrentTranslation.getVisibility() == View.VISIBLE && transText != null)
-                    ? tvLyricsCurrentTranslation.getPaint().measureText(transText.toString())
-                    : 0f;
+            if (hasActiveLyric && tvLyricsCurrentTranslation.getVisibility() == View.VISIBLE) {
+                CharSequence transText = tvLyricsCurrentTranslation.getText();
+                currentTranslationWidth = transText == null ? 0f : tvLyricsCurrentTranslation.getPaint().measureText(transText.toString());
+            } else {
+                currentTranslationWidth = 0f;
+            }
         }
         if (tvLyricsNextTranslation != null) {
             tvLyricsNextTranslation.setTextSize(Math.max(9f, size - 5f));
@@ -698,7 +673,6 @@ public class FloatingLyricsManager {
         }
 
         updateColorSelection(color);
-        applyCollapsedWindowSize(false);
     }
 
     private void updateColorSelection(int activeColor) {
@@ -830,8 +804,9 @@ public class FloatingLyricsManager {
         rootLayout.setBackgroundResource(R.drawable.bg_floating_window);
 
         expandedHeaderOffset = measureHeaderHeight();
+        int maxExpandedOffset = maxHorizontalOffset(screenWidth, portraitWidth);
         params.width = portraitWidth;
-        params.x = canonicalExpandedX(screenWidth);
+        params.x = clamp(params.x, -maxExpandedOffset, maxExpandedOffset);
         if (expandedHeaderOffset > 0) {
             params.y = Math.max(0, params.y - expandedHeaderOffset);
         }
@@ -863,19 +838,14 @@ public class FloatingLyricsManager {
 
         if (floatingView != null && floatingView.getWindowToken() != null) {
             updateScreenSize();
-            int newWidth = measureCollapsedWidth();
+            params.width = WindowManager.LayoutParams.WRAP_CONTENT;
             if (hasPreExpandPosition && !draggedWhileExpanded) {
-                params.x = clamp(preExpandX, 0, Math.max(0, screenWidth - newWidth));
+                params.x = preExpandX;
                 params.y = preExpandY;
-            } else {
-                collapsedCenterX = params.x + portraitWidth / 2;
-                params.x = clamp(collapsedCenterX - newWidth / 2, 0, Math.max(0, screenWidth - newWidth));
-                if (expandedHeaderOffset > 0) {
-                    params.y += expandedHeaderOffset;
-                }
+            } else if (expandedHeaderOffset > 0) {
+                params.y += expandedHeaderOffset;
             }
             if (params.y < 0) params.y = 0;
-            params.width = newWidth;
             try {
                 windowManager.updateViewLayout(floatingView, params);
             } catch (Exception e) {
@@ -933,7 +903,7 @@ public class FloatingLyricsManager {
 
         boolean changed = false;
 
-        int targetWidth = isExpanded ? portraitWidth : measureCollapsedWidth();
+        int targetWidth = isExpanded ? portraitWidth : WindowManager.LayoutParams.WRAP_CONTENT;
         if (params.width != targetWidth) {
             params.width = targetWidth;
             changed = true;
@@ -949,17 +919,18 @@ public class FloatingLyricsManager {
             return;
         }
 
-        int effectiveWidth = params.width > 0 ? params.width : width;
-        if (params.x + effectiveWidth > screenWidth) {
-            params.x = Math.max(0, screenWidth - effectiveWidth);
+        int effectiveWidth = isExpanded ? portraitWidth : width;
+        int maxOffsetX = maxHorizontalOffset(screenWidth, effectiveWidth);
+        int clampedX = clamp(params.x, -maxOffsetX, maxOffsetX);
+        if (params.x != clampedX) {
+            params.x = clampedX;
             changed = true;
         }
-        if (params.y + height > screenHeight) {
-            params.y = Math.max(0, screenHeight - height);
+        int clampedY = clamp(params.y, 0, Math.max(0, screenHeight - height));
+        if (params.y != clampedY) {
+            params.y = clampedY;
             changed = true;
         }
-        if (params.x < 0) { params.x = 0; changed = true; }
-        if (params.y < 0) { params.y = 0; changed = true; }
 
         if (changed) {
             try {
@@ -1161,8 +1132,6 @@ public class FloatingLyricsManager {
                         tvLyricsNextTranslation.setVisibility(View.GONE);
                     }
                 }
-
-                applyCollapsedWindowSize(false);
             }
 
             // Calculate scrolling
@@ -1201,7 +1170,6 @@ public class FloatingLyricsManager {
             tvLyricsNextTranslation.setText("");
             tvLyricsNextTranslation.setVisibility(View.GONE);
         }
-        applyCollapsedWindowSize(false);
     }
 
     private int calculateScrollX(TextView textView, float textWidth, long pos, long startTime, long duration) {
