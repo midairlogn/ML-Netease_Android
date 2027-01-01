@@ -46,7 +46,6 @@ public class FloatingLyricsManager {
 
     public interface OnSettingsActionListener {
         void onFloatingLyricsClosed();
-        void onTranslationToggled();
     }
 
     private static final class OrientationPosition {
@@ -313,6 +312,15 @@ public class FloatingLyricsManager {
             draggedWhileExpanded = false;
             expandedHeaderOffset = measureHeaderHeight();
             params.y = Math.max(0, params.y - expandedHeaderOffset);
+            if (isSettingsExpanded) {
+                preSettingsY = params.y;
+                hasPreSettingsPosition = true;
+                draggedWhileSettingsExpanded = false;
+            } else {
+                preSettingsY = 0;
+                hasPreSettingsPosition = false;
+                draggedWhileSettingsExpanded = false;
+            }
         }
         try {
             windowManager.updateViewLayout(floatingView, params);
@@ -389,9 +397,6 @@ public class FloatingLyricsManager {
             settingsManager.setTranslationIntegrationEnabled(newState);
             updateTranslationButtonState();
             onSettingChanged(MusicService.SETTINGS_UPDATE_TRANSLATION_INTEGRATION);
-            if (settingsActionListener != null) {
-                settingsActionListener.onTranslationToggled();
-            }
         });
         btnPrev.setOnClickListener(v -> {
             resetAutoCollapseTimer();
@@ -658,9 +663,6 @@ public class FloatingLyricsManager {
             hide();
             return;
         }
-
-        // Apply settings again to ensure fresh state
-        applySettings();
 
         // Update lyrics immediately
         updateLyrics(musicPlayerManager.getCurrentLyric(), musicPlayerManager.getCurrentTLyric());

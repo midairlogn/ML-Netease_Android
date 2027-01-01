@@ -457,17 +457,7 @@ public class MusicService extends Service {
                 .setOnAudioFocusChangeListener(audioFocusChangeListener)
                 .build();
         floatingLyricsManager = new FloatingLyricsManager(this);
-        floatingLyricsManager.setOnSettingsActionListener(new FloatingLyricsManager.OnSettingsActionListener() {
-            @Override
-            public void onFloatingLyricsClosed() {
-                updatePlaybackState(isPlaybackActive());
-            }
-
-            @Override
-            public void onTranslationToggled() {
-                // Keep listener hook explicit; FloatingLyricsManager already applies translation changes locally.
-            }
-        });
+        floatingLyricsManager.setOnSettingsActionListener(() -> updatePlaybackState(isPlaybackActive()));
         hearingProtectionController = new HearingProtectionController(this, musicPlayerManager);
         hearingProtectionController.start();
 
