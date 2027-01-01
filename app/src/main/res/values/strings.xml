@@ -87,7 +87,7 @@
     <string name="preview">Preview</string>
     <string name="lyrics_preview_line_one">Current Lyric Preview</string>
     <string name="lyrics_preview_line_two">Next Lyric Preview</string>
-    <string name="defalut_app_info" translatable="false">Version: v0.0.0 | Author: Midairlogn\nML-Netease_Android © 2026 | GPLv3 LICENSE</string>
+    <string name="defalut_app_info" translatable="false">Version: v0.0.0 | Author: Midairlogn\nML-Netease_Android © 2025-2027 | GPLv3 LICENSE</string>
     <string-array name="language_options">
         <item>System Default</item>
         <item>English</item>
