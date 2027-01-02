@@ -352,7 +352,12 @@ public class FloatingLyricsManager {
                 }
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        syncDisplayIfChanged();
+                        if (syncDisplayIfChanged()) {
+                            isTouchActive = false;
+                            isTouchOverlayDragging = false;
+                            isClick = false;
+                            return false;
+                        }
                         initialX = params.x;
                         initialY = params.y;
                         initialTouchOverlayX = touchOverlayParams.x;
@@ -590,12 +595,14 @@ public class FloatingLyricsManager {
         }
     }
 
-    private void syncDisplayIfChanged() {
+    private boolean syncDisplayIfChanged() {
         updateScreenSize();
         if (floatingView != null && floatingView.getWindowToken() != null
                 && (screenWidth != positionedScreenW || screenHeight != positionedScreenH)) {
             handleDisplayChange();
+            return true;
         }
+        return false;
     }
 
     private void handleDisplayChange() {
