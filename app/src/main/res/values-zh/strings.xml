@@ -195,7 +195,7 @@
     <string name="go_to_settings">去设置</string>
     <string name="cancel">取消</string>
     <string name="hint_grant_overlay">请授予悬浮窗权限</string>
-    <string name="hint_grant_overlay_app_settings">请在应用设置中授予悬浮窗权限</string>
+    <string name="expand_floating_lyrics">展开悬浮歌词控制</string>
     <string name="hint_grant_overlay_settings">请在设置中授予悬浮窗权限</string>
     <string name="clear_playlist">清空播放列表</string>
     <string name="hint_clear_playlist">确认要清空播放列表吗？</string>

@@ -101,6 +101,7 @@ public class FloatingLyricsManager {
     private float currentTextWidth = -1f;
     private float currentTranslationWidth = -1f;
     private int screenWidth, screenHeight;
+    private int positionedScreenW, positionedScreenH;
     private int portraitWidth; // Fixed width based on portrait mode
     private final OrientationPosition portraitPosition = new OrientationPosition();
     private final OrientationPosition landscapePosition = new OrientationPosition();
@@ -112,6 +113,7 @@ public class FloatingLyricsManager {
     private int touchOverlaySyncRetries = 0;
     private static final int MAX_TOUCH_SYNC_RETRIES = 5;
     private final Runnable syncTouchOverlayTask = this::syncTouchOverlayBounds;
+    private final Runnable checkBoundariesTask = this::checkBoundaries;
     private static final long AUTO_COLLAPSE_DELAY = 5000;
 
     // Power optimization: the overlay is invisible while the screen is off, so the
@@ -330,6 +332,9 @@ public class FloatingLyricsManager {
         if (touchOverlayView != null) return;
         touchOverlayView = new View(context);
         touchOverlayView.setBackgroundColor(Color.TRANSPARENT);
+        touchOverlayView.setContentDescription(context.getString(R.string.expand_floating_lyrics));
+        touchOverlayView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        touchOverlayView.setOnClickListener(v -> expand());
         touchOverlayView.setOnTouchListener(new View.OnTouchListener() {
             private int initialX;
             private int initialY;
@@ -347,7 +352,7 @@ public class FloatingLyricsManager {
                 }
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        updateScreenSize();
+                        syncDisplayIfChanged();
                         initialX = params.x;
                         initialY = params.y;
                         initialTouchOverlayX = touchOverlayParams.x;
@@ -404,7 +409,6 @@ public class FloatingLyricsManager {
                         isTouchOverlayDragging = false;
                         if (isClick) {
                             v.performClick();
-                            expand();
                         } else {
                             persistCurrentPosition(screenWidth, screenHeight);
                             scheduleTouchOverlaySync();
@@ -460,7 +464,35 @@ public class FloatingLyricsManager {
                 out.union(lyricsHitRect);
             }
         }
-        return hasAny;
+        if (hasAny) {
+            return true;
+        }
+        // Fallback when all lyric lines are empty (e.g. instrumental breaks) so
+        // the collapsed overlay remains tappable and draggable.
+        if (tvLyricsCurrent == null) return false;
+        tvLyricsCurrent.getHitRect(lyricsHitRect);
+        if (lyricsHitRect.isEmpty()) return false;
+        lyricsHitRect.offset(offsetX, offsetY);
+        int minHitWidth = Math.round(48f * context.getResources().getDisplayMetrics().density);
+        if (lyricsHitRect.width() < minHitWidth) {
+            int centerX = lyricsHitRect.centerX();
+            int left = centerX - minHitWidth / 2;
+            int right = left + minHitWidth;
+            int maxRight = (rootLayout != null && rootLayout.getWidth() > 0)
+                    ? rootLayout.getWidth()
+                    : right;
+            if (left < 0) {
+                right = Math.min(maxRight, right - left);
+                left = 0;
+            } else if (right > maxRight) {
+                left = Math.max(0, left - (right - maxRight));
+                right = maxRight;
+            }
+            lyricsHitRect.left = left;
+            lyricsHitRect.right = right;
+        }
+        out.set(lyricsHitRect);
+        return !out.isEmpty();
     }
 
     private void scheduleTouchOverlaySync() {
@@ -471,8 +503,16 @@ public class FloatingLyricsManager {
     }
 
     private void syncTouchOverlayBounds() {
-        if (isExpanded || floatingView == null || floatingView.getWindowToken() == null || params == null) {
+        if (isExpanded || floatingView == null || params == null) {
             removeTouchOverlay();
+            return;
+        }
+        if (floatingView.getWindowToken() == null) {
+            if (touchOverlaySyncRetries < MAX_TOUCH_SYNC_RETRIES) {
+                touchOverlaySyncRetries++;
+                handler.removeCallbacks(syncTouchOverlayTask);
+                handler.postDelayed(syncTouchOverlayTask, 50);
+            }
             return;
         }
         if (isTouchOverlayDragging) {
@@ -483,8 +523,6 @@ public class FloatingLyricsManager {
                 touchOverlaySyncRetries++;
                 handler.removeCallbacks(syncTouchOverlayTask);
                 handler.postDelayed(syncTouchOverlayTask, 50);
-            } else {
-                removeTouchOverlay();
             }
             return;
         }
@@ -552,11 +590,24 @@ public class FloatingLyricsManager {
         }
     }
 
+    private void syncDisplayIfChanged() {
+        updateScreenSize();
+        if (floatingView != null && floatingView.getWindowToken() != null
+                && (screenWidth != positionedScreenW || screenHeight != positionedScreenH)) {
+            handleDisplayChange();
+        }
+    }
+
     private void handleDisplayChange() {
         if (floatingView == null || floatingView.getWindowToken() == null) return;
-        int prevW = screenWidth, prevH = screenHeight;
+        int prevW = positionedScreenW, prevH = positionedScreenH;
         int prevY = params.y;
         updateScreenSize();
+        if (prevW == 0 || prevH == 0) {
+            positionedScreenW = screenWidth;
+            positionedScreenH = screenHeight;
+            return;
+        }
         if (screenWidth == prevW && screenHeight == prevH) return;
 
         updateLyricMaxWidths();
@@ -567,6 +618,8 @@ public class FloatingLyricsManager {
         persistPosition(prevW, prevH, params.x, Math.max(0, prevPersistY));
 
         params.width = portraitWidth;
+        positionedScreenW = screenWidth;
+        positionedScreenH = screenHeight;
         applyRememberedOrDefaultPosition();
         if (isExpanded) {
             preExpandY = params.y;
@@ -739,7 +792,7 @@ public class FloatingLyricsManager {
                             isClick = false;
                             return false;
                         }
-                        updateScreenSize();
+                        syncDisplayIfChanged();
                         handler.removeCallbacks(autoCollapseTask);
                         initialX = params.x;
                         initialY = params.y;
@@ -846,6 +899,8 @@ public class FloatingLyricsManager {
 
         params.gravity = Gravity.TOP | Gravity.LEFT;
         applyRememberedOrDefaultPosition();
+        positionedScreenW = screenWidth;
+        positionedScreenH = screenHeight;
 
     }
 
@@ -973,9 +1028,11 @@ public class FloatingLyricsManager {
         removeTouchOverlay();
         if (floatingView != null) {
             if (isExpanded && draggedWhileExpanded) {
-                updateScreenSize();
-                params.y = Math.max(0, params.y + expandedHeaderOffset);
-                persistCurrentPosition(screenWidth, screenHeight);
+                syncDisplayIfChanged();
+                if (draggedWhileExpanded) {
+                    params.y = Math.max(0, params.y + expandedHeaderOffset);
+                    persistCurrentPosition(screenWidth, screenHeight);
+                }
             }
             try {
                 windowManager.removeView(floatingView);
@@ -986,6 +1043,7 @@ public class FloatingLyricsManager {
         stopLyricUpdates();
         handler.removeCallbacks(autoCollapseTask);
         handler.removeCallbacks(rotationReapplyTask);
+        handler.removeCallbacks(checkBoundariesTask);
         clearViewReferences();
         currentLyrics = null;
         isExpanded = false;
@@ -1065,7 +1123,8 @@ public class FloatingLyricsManager {
         }
 
         // Check boundaries
-        rootLayout.post(() -> checkBoundaries());
+        handler.removeCallbacks(checkBoundariesTask);
+        handler.post(checkBoundariesTask);
 
         // Start auto-collapse timer
         resetAutoCollapseTimer();
@@ -1073,6 +1132,7 @@ public class FloatingLyricsManager {
 
     private void collapse() {
         if (!isExpanded) return;
+        syncDisplayIfChanged();
         isExpanded = false;
         isSettingsExpanded = false;
         layoutHeader.setVisibility(View.GONE);
@@ -1088,7 +1148,6 @@ public class FloatingLyricsManager {
             } else if (expandedHeaderOffset > 0) {
                 params.y += expandedHeaderOffset;
             }
-            updateScreenSize();
             if (params.y < 0) params.y = 0;
             params.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             params.flags &= ~WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
@@ -1101,7 +1160,8 @@ public class FloatingLyricsManager {
             if (draggedWhileExpanded) {
                 persistCurrentPosition(screenWidth, screenHeight);
             }
-            rootLayout.post(() -> checkBoundaries());
+            handler.removeCallbacks(checkBoundariesTask);
+            handler.post(checkBoundariesTask);
             scheduleTouchOverlaySync();
         }
 
@@ -1139,14 +1199,15 @@ public class FloatingLyricsManager {
             hasPreSettingsPosition = false;
             draggedWhileSettingsExpanded = false;
         }
-        rootLayout.post(() -> checkBoundaries());
+        handler.removeCallbacks(checkBoundariesTask);
+        handler.post(checkBoundariesTask);
     }
 
     private void checkBoundaries() {
         if (floatingView == null || floatingView.getWindowToken() == null) return;
 
         // Update screen size in case of orientation change
-        updateScreenSize();
+        syncDisplayIfChanged();
 
         boolean changed = false;
 
@@ -1161,7 +1222,8 @@ public class FloatingLyricsManager {
         // If width or height is 0, the view hasn't been laid out yet.
         // Post again to check when it's ready.
         if (width == 0 || height == 0) {
-            rootLayout.postDelayed(this::checkBoundaries, 50);
+            handler.removeCallbacks(checkBoundariesTask);
+            handler.postDelayed(checkBoundariesTask, 50);
             return;
         }
 
@@ -1193,7 +1255,7 @@ public class FloatingLyricsManager {
             // rotation, so re-check on the next frame and once more after the
             // rotation has fully settled.
             handler.removeCallbacks(rotationReapplyTask);
-            rootLayout.post(rotationReapplyTask);
+            handler.post(rotationReapplyTask);
             handler.postDelayed(rotationReapplyTask, 250);
         }
     }

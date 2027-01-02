@@ -247,7 +247,7 @@
     <string name="exit">Exit</string>
     <string name="permissions_required">Permissions Required</string>
     <string name="hint_grant_overlay">Please grant overlay permission</string>
-    <string name="hint_grant_overlay_app_settings">Please grant overlay permission in app settings</string>
+    <string name="expand_floating_lyrics">Expand floating lyrics controls</string>
     <string name="hint_grant_overlay_settings">Please grant overlay permission in settings</string>
     <string name="hint_grant_exact_alarm">Please allow exact alarms so hearing protection can resume playback on time.</string>
     <string name="dont_show_again">Don\'t show again</string>

@@ -6,7 +6,7 @@
 
 ## Build
 - Gradle wrapper scripts are checked in. Use `./gradlew` on Unix/macOS or `gradlew.bat` on Windows; a locally installed `gradle` is not required.
-- Toolchain from build files: AGP `9.3.1`, Gradle distribution `9.6.0`, Java 17, `compileSdk 34`, `minSdk 26`, `targetSdk 34`.
+- Toolchain from build files: AGP `9.3.1`, Gradle distribution `9.6.0`, Java 17, `compileSdk 36`, `minSdk 26`, `targetSdk 36`.
 - Focused shell commands:
   - `gradlew.bat :app:assembleDebug` on Windows, or `./gradlew :app:assembleDebug` on Unix/macOS
   - `gradlew.bat :app:installDebug` on Windows, or `./gradlew :app:installDebug` on Unix/macOS
@@ -41,7 +41,7 @@
 - `AndroidManifest.xml` enables cleartext traffic (`android:usesCleartextTraffic="true"`). Do not remove it without verifying Netease/network behavior.
 - `MainActivity` handles launcher shortcut intents and audio-file `VIEW` intents in `onNewIntent`/startup flow; be careful with changes to launch modes, intent flags, or tab-opening extras.
 - Settings version text comes from `BuildConfig.VERSION_NAME`, so `app/build.gradle` remains the source of truth for app versioning.
-- README requirement text is stale; trust build config over prose for platform support (`minSdk 26`, `targetSdk 34`).
+- README requirement text is stale; trust build config over prose for platform support (`minSdk 26`, `targetSdk 36`).
 
 ## Secrets
 - Never commit real `MUSIC_U` values or other local secrets. The repo ignores `local.properties`, keystores, and `google-services.json`.
